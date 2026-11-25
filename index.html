@@ -371,14 +371,18 @@ function isTraficRows(R) {
   return R.slice(0, 8).some((l) => l.some((x) => /Suivi Trafic Quotidien/i.test(String(x))));
 }
 function parseTrafic(R) {
-  const hr = R.findIndex((l) => { const H = l.map((x) => sTxt(x)); return H.includes("IMPORT") && H.includes("EXPORT (P)") && H.includes("EXPORT (V)") && H.includes("GLOBAL"); });
-  if (hr < 0) throw new Error("En-t\xEAte IMPORT / EXPORT / GLOBAL introuvable (Suivi Trafic Quotidien).");
-  const H = R[hr].map((x) => sTxt(x));
-  const cI = H.indexOf("IMPORT"), cP = H.indexOf("EXPORT (P)"), cV = H.indexOf("EXPORT (V)"), cG = H.indexOf("GLOBAL");
+  // v15 : en-tetes tolerants. Ancien modele : « EXPORT (P) » et « EXPORT (V) » sur la meme ligne que IMPORT / GLOBAL ; modele de novembre : « EXPORT » puis « BOITES(P) » / « BOITES(V) » sur la ligne dessous. Dates de jour en texte (« 03/11/2026 ») acceptees.
+  const nk = (x) => sTxt(x).toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Z0-9]/g, "");
+  const hr = R.findIndex((l) => { const K = l.map(nk); return K.includes("IMPORT") && K.includes("GLOBAL") && K.some((k) => k.startsWith("EXPORT")); });
+  if (hr < 0) { const seen = R.slice(0, 14).map((l, i) => "L" + (i + 1) + ": " + l.map(sTxt).filter(Boolean).slice(0, 8).join(" | ")).filter((t) => t.length > 5).join(" // "); throw new Error("En-tête IMPORT / EXPORT / GLOBAL introuvable (Suivi Trafic Quotidien). Lignes lues : " + seen.slice(0, 600)); }
+  const K0 = R[hr].map(nk), cI = K0.indexOf("IMPORT"), cG = K0.indexOf("GLOBAL");
+  const findCol = (names) => { for (let r = hr; r <= Math.min(hr + 3, R.length - 1); r++) { const j = R[r].map(nk).findIndex((k) => names.includes(k)); if (j >= 0) return j; } return -1; };
+  let cP = findCol(["EXPORTP", "BOITESP", "EXPORTPLEIN", "EXPORTPLEINS", "BOITESPLEINES"]), cV = findCol(["EXPORTV", "BOITESV", "EXPORTVIDE", "EXPORTVIDES", "BOITESVIDES"]);
+  if (cP < 0) { const e = K0.findIndex((k) => k.startsWith("EXPORT")); cP = e; if (cV < 0 && e >= 0) cV = e + 6; }
   if (cI < 0 || cP < 0 || cV < 0 || cG < 0) throw new Error("Colonnes IMPORT / EXPORT (P) / EXPORT (V) / GLOBAL introuvables.");
   const days = [];
   for (let r = hr + 1; r < R.length; r++) {
-    const row = R[r], s = row[3];
+    const row = R[r]; let s = row[3]; if (typeof s === "string") { const dm = s.trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/); if (dm) s = Math.round(Date.UTC(+dm[3], +dm[2] - 1, +dm[1]) / 86400000) + 25569; }
     if (typeof s !== "number" || s < 4e4) {
       if (sTxt(s) === "Total") break;
       continue;
@@ -429,7 +433,8 @@ function parsePerfDay(R) {
       const m = c5.match(/^(\d+)\s*e\s*Sh/i);
       if (m) sh = +m[1];
       if (/^TOT\s*\d/i.test(c5)) {
-        const n = parseInt(c5.replace(/\D/g, ""), 10) || sh;
+        let n = parseInt(c5.replace(/\D/g, ""), 10) || sh;
+        if (blk.sh[n] && sh > n) n = sh; // v15 : total du 3e shift etiquete « TOT 2e » (rapport de novembre, a partir du 13/11) : on suit l'en-tete « 3e Sh »
         blk.sh[n] = totRow(row);
         continue;
       }
@@ -1298,51 +1303,85 @@ function n4Export(){ const X=window.__n4X; if(!X) return; const wb=XLSX.utils.bo
   add('Par jour',[['Jour','TC3 EVP','TCE EVP','Mouvements','EVP'],...X.days.map(d=>[d.d,N(d.TC3||0),N(d.TCE||0),d.mv,N(d.t)])]);
   add('Par shift',[['Shift','Mouvements','EVP'],...X.byS.map(o=>[(N4_SH.find(x=>x[0]===o.k)||[0,'S'+o.k])[1],o.mv,N(o.evp)])]);
   XLSX.writeFile(wb,`Trafic_N4_${X.a}_${X.b}.xlsx`); }
+/* ---- v7.82 : inventaire des conteneurs du TOS N4 (export « UnitFacilityVisit ») : position actuelle au parc ---- */
+const invHead=ws=>{ if(!ws) return -1; const g=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:'',range:{s:{r:0,c:0},e:{r:11,c:24}}}); for(let i=0;i<g.length;i++){ const h=g[i].map(x=>String(x).trim()); if(h.includes('Unit Nbr')&&h.includes('Position')&&h.includes('Last Move')) return i; } return -1; };
+const isInvWb=wb=>wb.SheetNames.some(n=>invHead(wb.Sheets[n])>=0);
+const invLen=iso=>{ const c=String(iso||'')[0]; return c==='2'?'20':c==='4'?'40':(c==='L'||c==='M')?'45':''; };
+function parseInventory(wb){ const sn=wb.SheetNames.find(n=>invHead(wb.Sheets[n])>=0), g=gridRows(wb.Sheets[sn]), hi=invHead(wb.Sheets[sn]), H=g[hi].map(x=>String(x).trim()), ix=k=>H.indexOf(k), c=k=>ix(k)<0?'':k;
+  const rows=[], seen=new Set(); let snap='';
+  for(let i=hi+1;i<g.length;i++){ const r=g[i], u=String(r[ix('Unit Nbr')]||'').trim().toUpperCase().replace(/\s/g,''); if(!u||seen.has(u)) continue; seen.add(u);
+    const v=k=>ix(k)<0?'':String(r[ix(k)]==null?'':r[ix(k)]).trim(), lm=n4Ts(r[ix('Last Move')]); if(lm>snap) snap=lm;
+    rows.push({unit:u,pos:v('Position'),last_move:lm,iso:v('Type ISO'),cat:v('Category'),v_state:v('V-State'),t_state:v('T-State'),line:v('Line Op'),ib:v('I/B Actual Visit'),ob:v('O/B Actual Visit'),pod:v('POD'),frt:v('Frght Kind'),pwr:v('Reqs Power')==='Yes'?'Y':'N',stop_vsl:v('Stop-Vsl')==='Yes'?'Y':'N',stop_road:v('Stop-Road')==='Yes'?'Y':'N',stop_rail:v('Stop-Rail')==='Yes'?'Y':'N'}); }
+  if(!rows.length) throw new Error('Aucun conteneur lisible dans l\'inventaire.');
+  rows.forEach(r=>r.snap=snap); return {rows,snap,cats:[...new Set(rows.map(r=>r.cat))].filter(Boolean)}; }
+const invMiss=m=>/relation|does not exist|schema cache/i.test(m||'');
+async function saveInventory(p,name){
+  const q=await sb.from('n4_inventory').select('snap').order('snap',{ascending:false}).limit(1);
+  if(q.error){ toast(invMiss(q.error.message)?'Table des positions absente : exécutez SUPABASE_table_n4_inventory.sql dans Supabase, puis réimportez le fichier.':'Inventaire : '+q.error.message); return false; }
+  if(q.data&&q.data[0]&&q.data[0].snap>p.snap){ toast(`Inventaire non importé : la base contient déjà un inventaire plus récent (${q.data[0].snap}).`); return false; }
+  const B=[]; for(let i=0;i<p.rows.length;i+=1000) B.push(p.rows.slice(i,i+1000));
+  for(let i=0;i<B.length;i+=4){ const rs=await Promise.all(B.slice(i,i+4).map(b=>sb.from('n4_inventory').upsert(b,{onConflict:'unit'}))), er=rs.map(r=>r.error).find(Boolean); if(er){ toast('Inventaire : '+er.message); return false; }
+    toast(`Enregistrement des positions… ${Math.min(p.rows.length,(i+4)*1000).toLocaleString('fr-FR')} / ${p.rows.length.toLocaleString('fr-FR')}`); }
+  /* l'inventaire importé remplace le précédent pour les mêmes catégories : un conteneur absent du nouvel inventaire a quitté le parc */
+  const d=await sb.from('n4_inventory').delete({count:'exact'}).in('cat',p.cats).lt('snap',p.snap), gone=d.error?0:(d.count||0);
+  ctnInfo=undefined; ctnQ=''; ctnRes=null; ctnSel=null; ctnMsg=''; tab='ctn';
+  toast(`Inventaire du ${p.snap.slice(8,10)}/${p.snap.slice(5,7)}/${p.snap.slice(0,4)} à ${p.snap.slice(11,16)} : ${p.rows.length.toLocaleString('fr-FR')} conteneurs positionnés (${p.cats.join(', ')})`+(gone?` · ${gone.toLocaleString('fr-FR')} conteneur(s) sorti(s) du parc depuis l'inventaire précédent`:'')+(d.error?' · nettoyage impossible : '+d.error.message:'')+'.'); render(); return true; }
 /* ---- v7.59 : historique par conteneur (table n4_moves) + onglet « Conteneur » ---- */
 async function saveN4Units(ev){ if(!ev.length) return ''; const m=new Map(); ev.forEach(e=>m.set(e.unit+'|'+e.t+'|'+e.kind,e)); const A=[...m.values()], B=[]; for(let i=0;i<A.length;i+=1000) B.push(A.slice(i,i+1000));
   for(let i=0;i<B.length;i+=4){ const rs=await Promise.all(B.slice(i,i+4).map(b=>sb.from('n4_moves').upsert(b,{onConflict:'unit,t,kind'}))), er=rs.map(r=>r.error).find(Boolean);
     if(er) return /relation|does not exist|schema cache/i.test(er.message)?'table n4_moves absente (exécuter SUPABASE_table_n4_moves.sql)':er.message;
     if(B.length>12&&i%20===0) toast(`Enregistrement des conteneurs… ${Math.min(A.length,i*1000).toLocaleString('fr-FR')} / ${A.length.toLocaleString('fr-FR')}`); }
   return ''; }
-let ctnQ='', ctnRes=null, ctnSel=null, ctnMsg='', ctnBusy=false;
+let ctnQ='', ctnRes=null, ctnInv={}, ctnSel=null, ctnMsg='', ctnBusy=false, ctnInfo;
 const ctnFmt=u=>/^[A-Z]{4}\d{7}$/.test(u)?u.slice(0,4)+' '+u.slice(4):u;
 const ctnYard=p=>String(p||'').replace(/^Y-[A-Z0-9]+-/,'');   /* Y-TCC-BZ083B07 -> BZ083B07 (langage habituel du parc) */
 const ctnPos=p=>{ const m=String(p||'').match(/^V-\d+-(\d{2})(\d{2})(\d{2})$/); return m?`navire baie ${m[1]} · rang ${m[2]} · niveau ${m[3]}`:(p?'position '+ctnYard(p):'—'); };
 const ctnShort=p=>{ const m=String(p||'').match(/^V-\d+-(\d{2})(\d{2})(\d{2})$/); return m?`navire ${m[1]}-${m[2]}-${m[3]}`:(ctnYard(p)||'—'); };
 const ctnDate=t=>t?t.slice(8,10)+'/'+t.slice(5,7)+'/'+t.slice(0,4)+' à '+t.slice(11,16):'—';
+async function ctnInfoLoad(){ const r=await sb.from('n4_inventory').select('snap',{count:'exact'}).order('snap',{ascending:false}).limit(1); ctnInfo=r.error?null:{snap:(r.data&&r.data[0]&&r.data[0].snap)||'',n:r.count||0}; }
 async function ctnSearch(){
-  const q=String(ctnQ||'').toUpperCase().replace(/[^A-Z0-9]/g,''); if(q.length<4){ ctnMsg='Tapez au moins 4 caractères (marque et numéro, ex. MSNU 1413349, ou seulement une partie du numéro).'; ctnRes=null; ctnSel=null; render(); return; }
+  const q=String(ctnQ||'').toUpperCase().replace(/[^A-Z0-9]/g,''); if(q.length<4){ ctnMsg='Tapez au moins 4 caractères : numéro du conteneur (ex. MSNU 1413349 ou une partie du numéro) ou position au parc (ex. BX006A05, BX006).'; ctnRes=null; ctnSel=null; render(); return; }
   ctnBusy=true; ctnMsg=''; render();
-  const r=await sb.from('n4_moves').select('*').ilike('unit','%'+q+'%').order('t',{ascending:false}).limit(400); ctnBusy=false;
-  if(r.error){ ctnMsg=/relation|does not exist|schema cache/i.test(r.error.message)?'La table des conteneurs n\'existe pas encore : exécutez SUPABASE_table_n4_moves.sql dans Supabase, puis réimportez le fichier MoveEvent.':'Recherche impossible : '+r.error.message; ctnRes=null; render(); return; }
-  const by={}; (r.data||[]).forEach(e=>{ (by[e.unit]||(by[e.unit]=[])).push(e); }); ctnRes=by; const ks=Object.keys(by); ctnSel=ks.length===1?ks[0]:(by[q]?q:null);
-  if(!ks.length) ctnMsg='Aucun mouvement navire trouvé pour « '+q+' » dans les fichiers N4 importés.'; render(); }
-function ctnCard(u,E){
+  const [r,v]=await Promise.all([sb.from('n4_moves').select('*').ilike('unit','%'+q+'%').order('t',{ascending:false}).limit(400), sb.from('n4_inventory').select('*').or(`unit.ilike.%${q}%,pos.ilike.%${q}%`).order('unit').limit(400)]); ctnBusy=false;
+  const mErr=r.error&&!invMiss(r.error.message)?r.error:null; if(mErr){ ctnMsg='Recherche impossible : '+mErr.message; ctnRes=null; render(); return; }
+  const by={}; ((r.error?[]:r.data)||[]).forEach(e=>{ (by[e.unit]||(by[e.unit]=[])).push(e); }); ctnInv={}; ((v.error?[]:v.data)||[]).forEach(o=>{ ctnInv[o.unit]=o; if(!by[o.unit]) by[o.unit]=[]; });
+  ctnRes=by; const ks=Object.keys(by); ctnSel=ks.length===1?ks[0]:(by[q]?q:null);
+  if(!ks.length) ctnMsg=(r.error&&v.error)?'Les tables des conteneurs n\'existent pas encore : exécutez SUPABASE_table_n4_moves.sql et SUPABASE_table_n4_inventory.sql dans Supabase, puis réimportez les fichiers.':'Aucun conteneur trouvé pour « '+q+' »'+(ctnInfo?' ni dans l\'inventaire du '+ctnDate(ctnInfo.snap).replace(' à ',' à ')+' ni dans les mouvements navire importés.':' dans les fichiers N4 importés.'); render(); }
+function ctnCard(u,E,I){
   const docs=Object.values(mon).filter(x=>x&&x.kind==='n4'), vis=n4Vis(docs), vn=v=>(vis[v]&&vis[v].n)||('escale '+v);
-  const ev=E.slice().sort((a,b)=>a.t<b.t?-1:1), mv=ev.filter(e=>e.kind!=='S'), D=mv.filter(e=>e.kind==='D').pop(), L=mv.filter(e=>e.kind==='L').pop(), x=ev[ev.length-1];
+  const ev=E.slice().sort((a,b)=>a.t<b.t?-1:1), mv=ev.filter(e=>e.kind!=='S'), D=mv.filter(e=>e.kind==='D').pop(), L=mv.filter(e=>e.kind==='L').pop(), x=ev[ev.length-1]||{len:invLen(I&&I.iso),frt:I&&I.frt==='Empty'?'E':'F',line:I&&I.line,term:''};
   const lab={D:'Déchargé du navire',L:'Chargé sur le navire',S:'Restow à bord'}, frt=x.frt==='E'?'vide':'plein';
   const sum=[]; if(D) sum.push(`<b>Import</b> · déchargé le <b>${ctnDate(D.t)}</b> du ${esc(vn(D.visit))}${D.pos_to?`, déposé en <b>${esc(ctnPos(D.pos_to))}</b>`:''}.`);
   if(L) sum.push(`<b>Export</b> · chargé le <b>${ctnDate(L.t)}</b> sur le ${esc(vn(L.visit))}${L.pos_from?`, pris en <b>${esc(ctnPos(L.pos_from))}</b>`:''}.`);
   if(D&&L&&L.t>D.t) sum.push('Le conteneur est arrivé puis reparti par navire (transit ou réexpédition).');
   const isV=p=>/^V-/.test(String(p||'')); let pp=null; ev.slice().reverse().some(e=>{ if(e.kind==='D'&&e.pos_to&&!isV(e.pos_to)){ pp={c:ctnYard(e.pos_to),t:e.t,w:'après déchargement'}; return true; } if(e.kind==='L'&&e.pos_from&&!isV(e.pos_from)){ pp={c:ctnYard(e.pos_from),t:e.t,w:'avant chargement'}; return true; } return false; });
-  const posBox=`<div style="background:#1f3a6d;color:#fff;border-radius:14px;padding:10px 12px;margin:8px 0 10px;text-align:center"><div style="font-size:12px;letter-spacing:.1em;opacity:.85">POSITION</div>${pp?`<div style="font-size:40px;font-weight:800;letter-spacing:.04em;line-height:1.15">${esc(pp.c)}</div><div style="font-size:12px;opacity:.85">dernière position enregistrée · ${ctnDate(pp.t)} (${pp.w})</div>`:'<div style="font-size:18px;font-weight:700;margin:6px 0">Non disponible</div><div style="font-size:12px;opacity:.85">aucune position de parc dans les mouvements importés</div>'}</div>`;
-  return `<section class="m-box"><div class="m-big" style="font-size:24px"><strong>${esc(ctnFmt(u))}</strong></div><p class="m-note" style="margin:2px 0 0">${esc(x.len)}' · ${frt} · compagnie ${esc(n4Line(x.line))} · terminal ${esc(x.term||'—')}</p>${posBox}${sum.map(h=>`<p style="margin:6px 0">${h}</p>`).join('')||'<p class="m-note">Aucun mouvement navire (déchargement ou chargement) enregistré.</p>'}</section>
-  <section class="m-box"><b class="tr-h">Historique des mouvements navire</b><table class="tr-t"><thead><tr><th style="text-align:left">Date</th><th style="text-align:left">Mouvement</th></tr></thead><tbody>${ev.map(e=>`<tr><td style="text-align:left;white-space:nowrap">${ctnDate(e.t)}</td><td style="text-align:left"><b>${lab[e.kind]||e.kind}</b> ${esc(vn(e.visit))}${e.crane?' · grue '+esc(e.crane):''}<br><span class="vv">${esc(e.cat||'')} · de ${esc(ctnShort(e.pos_from))} vers ${esc(ctnShort(e.pos_to))}</span></td></tr>`).join('')}</tbody></table></section>`; }
+  const gone=I&&I.v_state==='Departed', days=I&&D&&!gone?Math.max(0,Math.floor((Date.parse((ctnInfo&&ctnInfo.snap||I.snap||I.last_move).replace(' ','T')+':00Z')-Date.parse(D.t.replace(' ','T')+':00Z'))/864e5)):null;
+  const box=(big,l1,l2)=>`<div style="background:#1f3a6d;color:#fff;border-radius:14px;padding:10px 12px;margin:8px 0 10px;text-align:center"><div style="font-size:12px;letter-spacing:.1em;opacity:.85">POSITION</div>${big}${l1?`<div style="font-size:12px;opacity:.85">${l1}</div>`:''}${l2?`<div style="font-size:12px;opacity:.85">${l2}</div>`:''}</div>`;
+  const bigF=t=>`<div style="font-size:40px;font-weight:800;letter-spacing:.04em;line-height:1.15">${esc(t)}</div>`;
+  let posBox;
+  if(I) posBox=box(bigF(ctnYard(I.pos)||'—'),`${gone?'<b>Parti du terminal</b> · ':'Au parc · '}inventaire du ${ctnDate(I.snap||(ctnInfo&&ctnInfo.snap))} · dernier mouvement ${ctnDate(I.last_move)}`,days!=null?`au parc depuis ${days} jour${days>1?'s':''} (déchargement du ${ctnDate(D.t).slice(0,10)})`:'');
+  else if(pp) posBox=box(bigF(pp.c),`dernière position enregistrée · ${ctnDate(pp.t)} (${pp.w})`,ctnInfo?`absent de l'inventaire du ${ctnDate(ctnInfo.snap)} : sorti du parc, ou hors périmètre de l'inventaire importé`:'');
+  else posBox=box('<div style="font-size:18px;font-weight:700;margin:6px 0">Non disponible</div>','aucune position de parc dans les données importées','');
+  const chips=I?[I.pwr==='Y'?'prise reefer requise':'',I.stop_road==='Y'?'stop route : oui':'',I.stop_vsl==='Y'?'stop navire : oui':'',I.stop_rail==='Y'?'stop rail : oui':''].filter(Boolean).map(t=>`<span style="display:inline-block;background:#fdecc8;color:#7a4a00;border-radius:10px;padding:1px 8px;margin:2px 4px 0 0;font-size:12px">${esc(t)}</span>`).join(''):'';
+  const invInfo=I?`<p class="m-note" style="margin:4px 0">Type ${esc(I.iso||'—')} · ${esc(I.cat||'')} · arrivé par ${esc(vn(I.ib))}${I.ob&&!/^GEN_/.test(I.ob)?' · sortie : visite '+esc(I.ob):I.ob==='GEN_TRUCK'?' · sortie prévue : camion':''}${I.pod?' · POD '+esc(I.pod):''}</p>${chips?`<div>${chips}</div>`:''}`:'';
+  return `<section class="m-box"><div class="m-big" style="font-size:24px"><strong>${esc(ctnFmt(u))}</strong></div><p class="m-note" style="margin:2px 0 0">${esc(x.len||'—')}' · ${frt} · compagnie ${esc(n4Line(x.line))}${x.term?' · terminal '+esc(x.term):''}</p>${posBox}${invInfo}${sum.map(h=>`<p style="margin:6px 0">${h}</p>`).join('')||'<p class="m-note">Aucun mouvement navire (déchargement ou chargement) enregistré dans les fichiers importés.</p>'}</section>
+  ${ev.length?`<section class="m-box"><b class="tr-h">Historique des mouvements navire</b><table class="tr-t"><thead><tr><th style="text-align:left">Date</th><th style="text-align:left">Mouvement</th></tr></thead><tbody>${ev.map(e=>`<tr><td style="text-align:left;white-space:nowrap">${ctnDate(e.t)}</td><td style="text-align:left"><b>${lab[e.kind]||e.kind}</b> ${esc(vn(e.visit))}${e.crane?' · grue '+esc(e.crane):''}<br><span class="vv">${esc(e.cat||'')} · de ${esc(ctnShort(e.pos_from))} vers ${esc(ctnShort(e.pos_to))}</span></td></tr>`).join('')}</tbody></table></section>`:''}`; }
 function renderCtn(){
   if(!canDrv()){ tab='pilot'; render(); return; }
   const app=$('#app'); document.body.classList.add('mobpilot'); $('#termSeg').hidden=true; $('#btnMob').hidden=true;
-  if(!monLoaded){ app.innerHTML=mTop('Conteneur','Chargement…',false,true)+'<div class="m-body"><div class="empty"><b>Chargement…</b></div></div>'; mBind(); loadMonthly().then(()=>render()).catch(()=>{ monLoaded=true; render(); }); return; }
+  if(!monLoaded||ctnInfo===undefined){ app.innerHTML=mTop('Conteneur','Chargement…',false,true)+'<div class="m-body"><div class="empty"><b>Chargement…</b></div></div>'; mBind(); (monLoaded?Promise.resolve():loadMonthly()).catch(()=>{ monLoaded=true; }).then(()=>ctnInfoLoad()).catch(()=>{ ctnInfo=null; }).then(()=>render()); return; }
   const docs=Object.values(mon).filter(x=>x&&x.kind==='n4').sort((a,b)=>a.ym<b.ym?-1:1), cov=docs.length?`${esc(String(docs[0].t0||docs[0].first).slice(0,10))} → ${esc(String(docs[docs.length-1].t1||docs[docs.length-1].last).slice(0,10))}`:'aucune donnée importée';
-  const ks=ctnRes?Object.keys(ctnRes):[], list=ctnRes&&!ctnSel&&ks.length>1?`<section class="m-box"><b class="tr-h">${ks.length>=100?'Plus de 100 conteneurs : précisez la recherche':ks.length+' conteneurs trouvés'}</b><table class="tr-t"><tbody>${ks.slice(0,100).map(u=>{ const e=ctnRes[u].slice().sort((a,b)=>a.t<b.t?1:-1)[0]; return `<tr><td style="text-align:left"><a href="#" data-ctn="${esc(u)}"><b>${esc(ctnFmt(u))}</b></a></td><td style="text-align:left">${esc(n4Line(e.line))} · ${esc(e.len)}'</td><td>${ctnDate(e.t).slice(0,10)}</td></tr>`; }).join('')}</tbody></table></section>`:'';
-  app.innerHTML=mTop('Conteneur','Recherche par numéro',false,true)+`<div class="m-body"><div class="m-date" style="display:flex;gap:6px"><input type="search" id="ctnQ" value="${esc(ctnQ)}" placeholder="Marque + numéro (MSNU 1413349)" autocomplete="off" autocapitalize="characters" style="flex:1;min-width:0"><button type="button" class="m-go" id="ctnGo">${ctnBusy?'…':'CHERCHER'}</button></div>`
-   +(ctnMsg?`<p class="m-note m-w">${esc(ctnMsg)}</p>`:'')+list+(ctnSel&&ctnRes&&ctnRes[ctnSel]?ctnCard(ctnSel,ctnRes[ctnSel]):'')
-   +`<p class="m-note">Source : mouvements navire du TOS N4 importés (${cov}) : déchargement (import), chargement (export) et restow, avec l'emplacement enregistré au moment du mouvement. La position actuelle au parc et les dates de sortie ou d'entrée par la porte ne sont pas dans ce fichier : il faudrait un export N4 d'inventaire des conteneurs pour les afficher.</p></div>`;
+  const ks=ctnRes?Object.keys(ctnRes):[], list=ctnRes&&!ctnSel&&ks.length>1?`<section class="m-box"><b class="tr-h">${ks.length>=100?'Plus de 100 conteneurs : précisez la recherche':ks.length+' conteneurs trouvés'}</b><table class="tr-t"><tbody>${ks.slice(0,100).map(u=>{ const e=ctnRes[u].slice().sort((a,b)=>a.t<b.t?1:-1)[0], I=ctnInv[u]; return `<tr><td style="text-align:left"><a href="#" data-ctn="${esc(u)}"><b>${esc(ctnFmt(u))}</b></a></td><td style="text-align:left">${esc(n4Line(e?e.line:I.line))} · ${esc(e?e.len:invLen(I.iso))}'</td><td><b>${esc(I?ctnYard(I.pos):'—')}</b></td></tr>`; }).join('')}</tbody></table></section>`:'';
+  app.innerHTML=mTop('Conteneur','Position et historique',false,true)+`<div class="m-body"><div class="m-date" style="display:flex;gap:6px"><input type="search" id="ctnQ" value="${esc(ctnQ)}" placeholder="N° conteneur (MSNU 1413349) ou position (BX006A05)" autocomplete="off" autocapitalize="characters" style="flex:1;min-width:0"><button type="button" class="m-go" id="ctnGo">${ctnBusy?'…':'CHERCHER'}</button></div>`
+   +(ctnMsg?`<p class="m-note m-w">${esc(ctnMsg)}</p>`:'')+list+(ctnSel&&ctnRes&&ctnRes[ctnSel]?ctnCard(ctnSel,ctnRes[ctnSel],ctnInv[ctnSel]):'')
+   +`<p class="m-note">Positions : ${ctnInfo&&ctnInfo.n?`inventaire N4 du <b>${ctnDate(ctnInfo.snap)}</b> (${ctnInfo.n.toLocaleString('fr-FR')} conteneurs). Pour la mettre à jour, importez un nouvel export « UnitFacilityVisit » : il remplace le précédent.`:'aucun inventaire importé : exportez « UnitFacilityVisit » depuis N4 et importez-le avec le bouton d\'import habituel.'} Historique : mouvements navire du TOS N4 importés (${cov}) : déchargement, chargement et restow.</p></div>`;
   mBind(); const i=$('#ctnQ'); if(i){ i.oninput=e=>{ ctnQ=e.target.value; }; i.onkeydown=e=>{ if(e.key==='Enter'){ ctnQ=i.value; ctnSearch(); } }; }
   const g=$('#ctnGo'); if(g) g.onclick=()=>{ ctnQ=i.value; ctnSearch(); };
   document.querySelectorAll('[data-ctn]').forEach(a=>a.onclick=e=>{ e.preventDefault(); ctnSel=a.dataset.ctn; render(); window.scrollTo(0,0); }); }
 async function importFiles(files){
   let ok=0; for(const f of files){
     try{ if(f.size>1500000){ toast('Lecture du fichier volumineux, patientez quelques secondes…'); await new Promise(r=>setTimeout(r,60)); } const buf=await f.arrayBuffer(), wb=XLSX.read(buf,{type:'array'});
+      if(isInvWb(wb)){ toast('Lecture de l\'inventaire des conteneurs…'); await new Promise(r=>setTimeout(r,30)); if(await saveInventory(parseInventory(wb),f.name)) ok++; continue; }
       if(isN4Wb(wb)){ if(await saveN4(parseN4(wb),f.name)) ok++; continue; }
       if(isLegWb(wb)){ toast('Lecture des mouvements avant Navis…'); await new Promise(r=>setTimeout(r,30)); if(await saveN4(parseLegacy(wb),f.name)) ok++; continue; }
       if(isBilanWb(wb)){ if(await saveMonthly(parseBilan(wb,n=>gridRows(wb.Sheets[n])))) ok++; }
@@ -1509,7 +1548,7 @@ const poste=v=>meta[v.visit]||(sitBy(v.visit)||{}).poste||'';
 let cman={};
 const manFor=id=>{ const m=cman[id]; if(!m||!m.vessel) return null; const sn=lastSnap(), hh=lastHour(); if((sn&&m.ts<sn.ts)||(hh&&hh.ts&&hh.cranes.some(c=>c.id===id&&c.visit)&&m.ts<hh.ts)) return null; return m; };
 /* navire de chaque portique d'apres le dernier rapport horaire (nouveau format : VISIT_ID + VESSEL_NAME) */
-const APP_V='7.81';
+const APP_V='7.83';
 const mbxHM=iso=>{ const t=Date.parse(iso); return isNaN(t)?'—':new Date(t).toLocaleString('fr-FR',{timeZone:TZ,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(',',''); };
 /* etat de la reception automatique des e-mails (ecrit par la fonction mailbox toutes les 5 minutes) : visible des responsables seulement */
 const mbxWarn=()=>{ if(!MBX||!canDrv()) return ''; const age=(Date.now()-Date.parse(MBX.t))/60000, rec=MBX.dernier_recu?(Date.now()-Date.parse(MBX.dernier_recu))/60000:null; let m='';

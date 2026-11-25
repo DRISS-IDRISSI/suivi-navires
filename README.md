@@ -224,6 +224,22 @@ Nouvel onglet **Direction**, visible par tous les profils (menu ☰ > Direction 
 ## v7.27 — Ligne de diagnostic
 - Au bas de l'écran Direction : version de l'application, dernier rapport horaire en base (date/heure, ancien ou nouveau format, nombre de portiques avec navire) et dernier rapport de shift. Permet de vérifier d'un coup d'œil que la bonne version est chargée et que les rapports entrent.
 
+## v7.83 — Rapports de novembre : trafic quotidien et performance
+
+- **Trafic quotidien** : le nouveau modèle de fichier (colonne « EXPORT » puis « BOITES(P) » / « BOITES(V) » sur la ligne dessous) était refusé (« En-tête IMPORT / EXPORT / GLOBAL introuvable »). Les deux modèles sont maintenant lus, ainsi que les dates de jour en texte. Si l'en-tête reste introuvable, le message affiche les premières lignes lues.
+- **Performance** : à partir du 13/11, le total du 3e shift est étiqueté « TOT 2e » dans le fichier ; le total par shift suit maintenant l'en-tête « 3e Sh ». Les lignes par navire (donc le classement des équipes) n'étaient pas touchées.
+- Fonction `ingest-report` v15 à redéployer (Edge Functions > ingest-report > coller le code > Deploy).
+
+## v7.82 — Inventaire N4 : position actuelle de chaque conteneur
+
+Onglet **Conteneur** : recherche par numéro (ou morceau de numéro) **ou par position au parc** (ex. `BX006A05`, ou `BX006` pour tout ce qui est dans cette travée), et affichage de la position actuelle en grand, avec : date de l'inventaire, dernier mouvement, durée au parc depuis le déchargement (si le mouvement est dans un fichier MoveEvent importé), type ISO, escale d'arrivée, sortie prévue (camion), POD, prise reefer, stops N4.
+
+**Mise en route (une seule fois)** : exécuter `SUPABASE_table_n4_inventory.sql` dans Supabase > SQL Editor > Run (ne pas coller de code de fonction dans cet éditeur).
+
+**Mise à jour** : exporter de N4 la liste « UnitFacilityVisit » (colonnes Last Move, Unit Nbr, Type ISO, Category, V-State, T-State, Position, Line Op, I/B / O/B Actual Visit, POD, Frght Kind, Reqs Power, Stop-Vsl/Rail/Road) puis l'importer avec le bouton d'import habituel : le fichier est reconnu automatiquement. Chaque import **remplace** le précédent pour les mêmes catégories (un conteneur absent du nouvel inventaire a quitté le parc). Un inventaire plus ancien que celui déjà en base est refusé.
+
+Limite : le fichier fourni contient uniquement la catégorie **Import** (10 344 conteneurs). Pour voir aussi les exports, vides et stockage, exporter N4 sans filtre de catégorie.
+
 ## v7.81 — Rapport de performance : jours à partir du 17/10 de nouveau lus
 - La date de l'onglet de chaque jour peut être un texte (« 17/10/2026 ») et non plus un nombre Excel : ces jours étaient ignorés, d'où « octobre (au 16/10) ». Corrigé dans l'application (import manuel) et dans la fonction ingest-report v14 (réception automatique par e-mail).
 - Test : fichier d'octobre complet = 31 jours lus, 20/10 : TCE 810 et TC3 817 mouvements (comme dans le fichier).
