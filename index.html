@@ -1356,11 +1356,13 @@ async function ctnInfoLoad(){ const [r,q]=await Promise.all([sb.from('n4_invento
 async function ctnSearch(){
   const q=String(ctnQ||'').toUpperCase().replace(/[^A-Z0-9]/g,''); if(q.length<4){ ctnMsg='Tapez au moins 4 caractères : numéro du conteneur (ex. MSNU 1413349 ou une partie du numéro) ou position au parc (ex. BX006A05, BX006).'; ctnRes=null; ctnSel=null; render(); return; }
   ctnBusy=true; ctnMsg=''; render();
-  const [r,v,w]=await Promise.all([sb.from('n4_moves').select('*').ilike('unit','%'+q+'%').order('t',{ascending:false}).limit(400), sb.from('n4_inventory').select('*').or(`unit.ilike.%${q}%,pos.ilike.%${q}%`).order('unit').limit(400), sb.from('n4_invphys').select('*').or(`unit.ilike.%${q}%,n4.ilike.%${q}%`).limit(400)]); ctnBusy=false;
-  const mErr=r.error&&!invMiss(r.error.message)?r.error:null; if(mErr){ ctnMsg='Recherche impossible : '+mErr.message; ctnRes=null; render(); return; }
+  const full=/^[A-Z]{4}\d{7}$/.test(q);   /* numéro complet : recherche exacte (index), beaucoup plus rapide que « contient » sur les centaines de milliers de mouvements */
+  const [r,v,w]=await Promise.all([(full?sb.from('n4_moves').select('*').eq('unit',q):sb.from('n4_moves').select('*').ilike('unit','%'+q+'%')).order('t',{ascending:false}).limit(400), (full?sb.from('n4_inventory').select('*').eq('unit',q):sb.from('n4_inventory').select('*').or(`unit.ilike.%${q}%,pos.ilike.%${q}%`).order('unit').limit(400)), (full?sb.from('n4_invphys').select('*').eq('unit',q):sb.from('n4_invphys').select('*').or(`unit.ilike.%${q}%,n4.ilike.%${q}%`).limit(400))]); ctnBusy=false;
+  const mErr=r.error&&!invMiss(r.error.message)?r.error:null; if(mErr&&v.error&&w.error){ ctnMsg='Recherche impossible : '+mErr.message; ctnRes=null; render(); return; }
+  const warn=mErr?'Historique des mouvements navire indisponible ('+(/timeout/i.test(mErr.message)?'délai dépassé : tapez le numéro complet, ex. MSNU 1413349':mErr.message)+').':'';
   const by={}; ((r.error?[]:r.data)||[]).forEach(e=>{ (by[e.unit]||(by[e.unit]=[])).push(e); }); ctnInv={}; ((v.error?[]:v.data)||[]).forEach(o=>{ ctnInv[o.unit]=o; if(!by[o.unit]) by[o.unit]=[]; }); ctnPhys={}; ((w.error?[]:w.data)||[]).forEach(o=>{ ctnPhys[o.unit]=o; if(!by[o.unit]) by[o.unit]=[]; });
   ctnRes=by; const ks=Object.keys(by); ctnSel=ks.length===1?ks[0]:(by[q]?q:null);
-  if(!ks.length) ctnMsg=(r.error&&v.error&&w.error)?'Les tables des conteneurs n\'existent pas encore : exécutez SUPABASE_table_n4_moves.sql et SUPABASE_table_n4_inventory.sql dans Supabase, puis réimportez les fichiers.':'Aucun conteneur trouvé pour « '+q+' »'+(ctnInfo?' ni dans l\'inventaire du '+ctnDate(ctnInfo.snap).replace(' à ',' à ')+' ni dans les mouvements navire importés.':' dans les fichiers N4 importés.'); render(); }
+  ctnMsg=warn; if(!ks.length) ctnMsg=warn+' '+((r.error&&v.error&&w.error)?'Les tables des conteneurs n\'existent pas encore : exécutez SUPABASE_table_n4_moves.sql et SUPABASE_table_n4_inventory.sql dans Supabase, puis réimportez les fichiers.':'Aucun conteneur trouvé pour « '+q+' »'+(ctnInfo?' ni dans l\'inventaire du '+ctnDate(ctnInfo.snap).replace(' à ',' à ')+' ni dans les mouvements navire importés.':' dans les fichiers N4 importés.')); render(); }
 /* position physique saisie (zone, travée, cellule, niveau) -> écriture N4 : 01A-B-1-07 (cellule B, niveau 1, travée 07) = 01A07B1 ; K-8-1-15 (cellule 8, niveau 1, travée 15) = K015A08 ; contrôlé sur l'inventaire N4 du 20/11 */
 const physN4=P=>{ const z=String(P.zone||'').trim(), b=parseInt(P.bay,10), c=String(P.cell==null?'':P.cell).trim(), n=parseInt(P.level,10); if(!z||!(b>=0)||!(n>=1)||/^(PT|STS)/.test(z)) return '';
   if(/^[A-Z]$/.test(c)) return z+String(b).padStart(2,'0')+c+n;
@@ -1572,7 +1574,7 @@ const poste=v=>meta[v.visit]||(sitBy(v.visit)||{}).poste||'';
 let cman={};
 const manFor=id=>{ const m=cman[id]; if(!m||!m.vessel) return null; const sn=lastSnap(), hh=lastHour(); if((sn&&m.ts<sn.ts)||(hh&&hh.ts&&hh.cranes.some(c=>c.id===id&&c.visit)&&m.ts<hh.ts)) return null; return m; };
 /* navire de chaque portique d'apres le dernier rapport horaire (nouveau format : VISIT_ID + VESSEL_NAME) */
-const APP_V='7.84';
+const APP_V='7.85';
 const mbxHM=iso=>{ const t=Date.parse(iso); return isNaN(t)?'—':new Date(t).toLocaleString('fr-FR',{timeZone:TZ,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(',',''); };
 /* etat de la reception automatique des e-mails (ecrit par la fonction mailbox toutes les 5 minutes) : visible des responsables seulement */
 const mbxWarn=()=>{ if(!MBX||!canDrv()) return ''; const age=(Date.now()-Date.parse(MBX.t))/60000, rec=MBX.dernier_recu?(Date.now()-Date.parse(MBX.dernier_recu))/60000:null; let m='';
