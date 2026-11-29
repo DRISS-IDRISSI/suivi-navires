@@ -224,6 +224,10 @@ Nouvel onglet **Direction**, visible par tous les profils (menu ☰ > Direction 
 ## v7.27 — Ligne de diagnostic
 - Au bas de l'écran Direction : version de l'application, dernier rapport horaire en base (date/heure, ancien ou nouveau format, nombre de portiques avec navire) et dernier rapport de shift. Permet de vérifier d'un coup d'œil que la bonne version est chargée et que les rapports entrent.
 
+## v7.88 — Fiche conteneur : « EMBARQUÉ » / « SORTIE EN VILLE », sans texte redondant
+
+Le grand cadre affiche **EMBARQUÉ** (chargé sur un navire : export ou transbordement, avec navire, date et heure) ou **SORTIE EN VILLE** (livré sur camion, d'après l'inventaire N4 : conteneur « Departed » dont la visite de sortie n'est pas un navire) à la place de « PARTI ». Les trois phrases « Import · déchargé… », « Export · chargé… » et « Le conteneur est arrivé puis reparti… » sont supprimées : le tableau entrées / sorties donne la même information.
+
 ## v7.87 — Fiche conteneur : historique en tableau entrées / sorties
 
 Le tableau « Historique entrées / sorties » liste, du plus récent au plus ancien, chaque ENTRÉE (déchargement du navire), SORTIE (chargement sur le navire) et restow, avec date et heure, navire ou escale, grue, catégorie, trajet « de → vers » et durée de séjour (de l'entrée à la sortie ; « en cours » pour un conteneur encore au parc). Les saisies de l'inventaire physique et la position de l'inventaire N4 y figurent aussi.

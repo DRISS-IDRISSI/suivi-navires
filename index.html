@@ -1381,7 +1381,8 @@ function ctnCard(u,E,I,P){
   const bigF=t=>`<div style="font-size:40px;font-weight:800;letter-spacing:.04em;line-height:1.15">${esc(t)}</div>`;
   const refT=I?(I.snap||I.last_move||''):(pp?pp.t:''), usePhys=!!(P&&(!refT||P.saisie>refT)), pAge=P?Math.max(0,Math.floor((Date.now()-Date.parse(String(P.saisie).replace(' ','T')+':00Z'))/864e5)):0;
   let posBox; const pc=P?physN4(P):'';
-  if(byShip) posBox=box(bigF('PARTI'),`chargé sur le ${esc(vn(lastMv.visit))} le ${ctnDate(lastMv.t)}`,'sorti du parc par navire (mouvement LOAD du fichier N4)');
+  if(byShip) posBox=box(bigF('EMBARQUÉ'),`chargé sur le ${esc(vn(lastMv.visit))} le ${ctnDate(lastMv.t)}`,'');
+  else if(gone) posBox=box(bigF(/^\d{9}$/.test(String(I.ob||''))?'EMBARQUÉ':'SORTIE EN VILLE'),`dernier mouvement ${ctnDate(I.last_move)}${/^\d{9}$/.test(String(I.ob||''))?' · navire '+esc(vn(I.ob)):' · livré sur camion'+(I.ob&&!/^GEN_/.test(I.ob)?' (visite '+esc(I.ob)+')':'')}`,`inventaire du ${ctnDate(I.snap||(ctnInfo&&ctnInfo.snap))}`);
   else if(usePhys) posBox=box(bigF(pc||P.pos||'—'),`Inventaire physique · saisi le ${ctnDate(P.saisie)}${pAge>7?' · <b>saisie ancienne ('+pAge+' jours)</b>':''}`,`saisie ${esc(P.pos||'')} (colonnes du fichier : bloc ${esc(P.zone)} · travée ${esc(P.bay)} · cellule ${esc(P.cell)} · niveau ${esc(P.level)})${P.n>1?' · '+P.n+' saisies depuis le '+ctnDate(P.first).slice(0,10):''}`);
   else if(I) posBox=box(bigF(ctnYard(I.pos)||'—'),`${gone?'<b>Parti du terminal</b> · ':'Au parc · '}inventaire du ${ctnDate(I.snap||(ctnInfo&&ctnInfo.snap))} · dernier mouvement ${ctnDate(I.last_move)}`,days!=null?`au parc depuis ${days} jour${days>1?'s':''} (déchargement du ${ctnDate(D.t).slice(0,10)})`:'');
   else if(pp) posBox=box(bigF(pp.c),`dernière position enregistrée · ${ctnDate(pp.t)} (${pp.w})`,ctnInfo&&ctnInfo.snap?`absent de l'inventaire du ${ctnDate(ctnInfo.snap)} : sorti du parc, ou hors périmètre de l'inventaire importé`:'aucun inventaire des positions importé : position du parc non confirmée');
@@ -1394,11 +1395,11 @@ function ctnCard(u,E,I,P){
   const stayT=(t0,t1)=>{ const ms=Date.parse(t1.replace(' ','T')+':00Z')-Date.parse(t0.replace(' ','T')+':00Z'); if(!(ms>=0)) return ''; const d=Math.floor(ms/864e5), h=Math.floor(ms%864e5/36e5); return d>=1?`${d} j${h?' '+h+' h':''}`:`${Math.max(1,h)} h`; };
   const hist=[]; let lastE=null; ev.forEach(e=>{ const o={t:e.t,k:e.kind==='D'?'E':e.kind==='L'?'S':'R',e}; if(o.k==='E') lastE=o; else if(o.k==='S'&&lastE){ o.stay=stayT(lastE.e.t,e.t); lastE.closed=true; lastE=null; } hist.push(o); });
   { const open=hist.filter(h=>h.k==='E'&&!h.closed).pop(); if(open&&!byShip){ const nowT=new Date().toISOString().slice(0,16).replace('T',' '), st=stayT(open.e.t,nowT); if(st) open.stay='<b>'+st+'</b><br><span class="vv">en cours</span>'; } }
-  if(I) hist.push({t:I.snap||I.last_move||'',k:'I',txt:(gone?'Parti du terminal · ':'Au parc · ')+'dernier mouvement '+ctnDate(I.last_move),pos:ctnYard(I.pos)});
+  if(I) hist.push({t:I.snap||I.last_move||'',k:'I',txt:(gone?(/^\d{9}$/.test(String(I.ob||''))?'Embarqué · ':'Sortie en ville · '):'Au parc · ')+'dernier mouvement '+ctnDate(I.last_move),pos:ctnYard(I.pos)});
   if(P){ const pn=physN4(P)||P.pos; if(P.n>1) hist.push({t:P.first,k:'P',txt:'1re saisie',pos:''}); hist.push({t:P.saisie,k:'P',txt:P.n>1?'dernière saisie ('+P.n+' saisies)':'saisie',pos:pn}); }
   hist.sort((a,b)=>a.t<b.t?1:a.t>b.t?-1:0);
   const nE=ev.filter(e=>e.kind==='D').length, nS=ev.filter(e=>e.kind==='L').length, nR=ev.filter(e=>e.kind==='S').length;
-  return `<section class="m-box"><div class="m-big" style="font-size:24px"><strong>${esc(ctnFmt(u))}</strong></div>${x.len||x.line||x.term?`<p class="m-note" style="margin:2px 0 0">${esc(x.len||'—')}' · ${frt} · compagnie ${esc(n4Line(x.line))}${x.term?' · terminal '+esc(x.term):''}</p>`:''}${posBox}${extra}${sum.map(h=>`<p style="margin:6px 0">${h}</p>`).join('')||'<p class="m-note">Aucun mouvement navire (déchargement ou chargement) enregistré dans les fichiers importés.</p>'}</section>
+  return `<section class="m-box"><div class="m-big" style="font-size:24px"><strong>${esc(ctnFmt(u))}</strong></div>${x.len||x.line||x.term?`<p class="m-note" style="margin:2px 0 0">${esc(x.len||'—')}' · ${frt} · compagnie ${esc(n4Line(x.line))}${x.term?' · terminal '+esc(x.term):''}</p>`:''}${posBox}${extra}${ev.length?'':'<p class="m-note">Aucun mouvement navire (déchargement ou chargement) enregistré dans les fichiers importés.</p>'}</section>
   ${hist.length?`<section class="m-box"><b class="tr-h">Historique entrées / sorties</b><table class="tr-t"><thead><tr><th style="text-align:left">Date</th><th style="text-align:left">Mouvement</th><th>Séjour</th></tr></thead><tbody>${hist.map(h=>{ const chip=(t,bg,fg)=>`<span style="display:inline-block;background:${bg};color:${fg};border-radius:8px;padding:0 7px;font-weight:700;font-size:12px">${t}</span>`;
     if(h.k==='I'||h.k==='P') return `<tr><td style="text-align:left;white-space:nowrap">${dt2(h.t)}</td><td style="text-align:left">${chip(h.k==='I'?'INVENTAIRE N4':'INVENTAIRE PHYSIQUE','#eef1f6','#2c3e66')}<br><span class="vv">${esc(h.txt)}</span>${h.pos?' · <b>'+esc(h.pos)+'</b>':''}</td><td></td></tr>`;
     const e=h.e, ent=h.k==='E', sor=h.k==='S';
@@ -1586,7 +1587,7 @@ const poste=v=>meta[v.visit]||(sitBy(v.visit)||{}).poste||'';
 let cman={};
 const manFor=id=>{ const m=cman[id]; if(!m||!m.vessel) return null; const sn=lastSnap(), hh=lastHour(); if((sn&&m.ts<sn.ts)||(hh&&hh.ts&&hh.cranes.some(c=>c.id===id&&c.visit)&&m.ts<hh.ts)) return null; return m; };
 /* navire de chaque portique d'apres le dernier rapport horaire (nouveau format : VISIT_ID + VESSEL_NAME) */
-const APP_V='7.87';
+const APP_V='7.88';
 const mbxHM=iso=>{ const t=Date.parse(iso); return isNaN(t)?'—':new Date(t).toLocaleString('fr-FR',{timeZone:TZ,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(',',''); };
 /* etat de la reception automatique des e-mails (ecrit par la fonction mailbox toutes les 5 minutes) : visible des responsables seulement */
 const mbxWarn=()=>{ if(!MBX||!canDrv()) return ''; const age=(Date.now()-Date.parse(MBX.t))/60000, rec=MBX.dernier_recu?(Date.now()-Date.parse(MBX.dernier_recu))/60000:null; let m='';
