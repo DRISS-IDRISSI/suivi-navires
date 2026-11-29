@@ -224,6 +224,14 @@ Nouvel onglet **Direction**, visible par tous les profils (menu ☰ > Direction 
 ## v7.27 — Ligne de diagnostic
 - Au bas de l'écran Direction : version de l'application, dernier rapport horaire en base (date/heure, ancien ou nouveau format, nombre de portiques avec navire) et dernier rapport de shift. Permet de vérifier d'un coup d'œil que la bonne version est chargée et que les rapports entrent.
 
+## v7.87 — Fiche conteneur : historique en tableau entrées / sorties
+
+Le tableau « Historique entrées / sorties » liste, du plus récent au plus ancien, chaque ENTRÉE (déchargement du navire), SORTIE (chargement sur le navire) et restow, avec date et heure, navire ou escale, grue, catégorie, trajet « de → vers » et durée de séjour (de l'entrée à la sortie ; « en cours » pour un conteneur encore au parc). Les saisies de l'inventaire physique et la position de l'inventaire N4 y figurent aussi.
+
+## v7.86 — Fiche conteneur : conteneur parti par navire, portique n'est pas une position
+
+Exemple FTAU2159310 : déchargé le 20/07, saisi physiquement le 23/07, puis chargé sur le MONTPELLIER le 18/09 à 13:26 (mouvement LOAD du fichier N4 MoveEvent, heure « Time Completed »). La fiche affichait « PT08 » comme position : PT08 est le portique, pas un emplacement du parc. Désormais : un portique (PT.., STS..) n'est plus affiché comme position ; si le dernier mouvement navire est un chargement postérieur à tous les inventaires, la fiche affiche « PARTI » avec le navire et l'heure, et la saisie physique est signalée comme antérieure au chargement. Le texte « absent de l'inventaire du — » ne s'affiche plus quand aucun inventaire des positions n'est importé.
+
 ## v7.85 — Recherche conteneur : délai dépassé
 
 « Recherche impossible : canceling statement due to statement timeout » : la recherche « contient » parcourait tous les mouvements (centaines de milliers de lignes avec l'historique avant Navis). Un numéro complet (4 lettres + 7 chiffres) est maintenant cherché de façon exacte (index, instantané) ; si l'historique des mouvements dépasse le délai, les positions (inventaires) s'affichent quand même. Pour la recherche par morceau de numéro, exécuter `SUPABASE_index_recherche_conteneur.sql` (index trigramme).
