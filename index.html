@@ -1031,26 +1031,30 @@ function parseSituation(wb){
   const R=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''});
   let dm=null; R.slice(0,12).forEach(l=>l.forEach(x=>{ const m=String(x).match(/SITUATION\s+DU\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/i); if(m) dm=m; }));
   if(!dm) throw new Error('Date de la situation introuvable (ligne « SITUATION DU jj/mm/aaaa »).');
-  const hr=R.findIndex(l=>l.some(x=>/^navires$/i.test(String(x).trim()))&&l.some(x=>/VISITE/i.test(String(x))));
-  if(hr<0) throw new Error("En-tête du tableau introuvable (colonnes « Navires » et « N° VISITE »).");
-  const H=R[hr].map(x=>String(x).replace(/\s+/g,' ').trim()), H2=(R[hr+1]||[]).map(x=>String(x).replace(/\s+/g,' ').trim());
-  const col=re=>H.findIndex(x=>re.test(x)), cName=col(/^navires$/i), cSt=H.findIndex(x=>/^pr[ée]vision$/i.test(x)), cVis=col(/VISITE/i), cPo=col(/^poste/i);
+  const nh=x=>String(x==null?'':x).replace(/[\u00a0\s]+/g,' ').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const hr=R.findIndex((l,i)=>i<40&&l.some(x=>/^(NOM DU )?NAVIRES?\b/.test(nh(x)))&&[l,R[i+1]||[]].some(q=>q.some(x=>/VISITE/.test(nh(x)))));
+  if(hr<0){ const seen=R.slice(3,9).map((l,i)=>(i+4)+':'+l.map(x=>String(x==null?'':x).trim().slice(0,14)).filter(Boolean).slice(0,6).join('|')).filter(t=>t.length>3).join(' // '); throw new Error("En-tête du tableau introuvable (Navires / N° VISITE). Lignes : "+seen.slice(0,170)); }
+  const H=R[hr].map((x,c)=>String(x||(R[hr+1]||[])[c]||'').replace(/\s+/g,' ').trim()), H2=(R[hr+1]||[]).map(x=>String(x).replace(/\s+/g,' ').trim());
+  const col=re=>H.findIndex(x=>re.test(x)), cName=col(/^(nom du )?navires?\b/i), cSt=H.findIndex(x=>/^pr[ée]vision$/i.test(x)), cVis=col(/VISITE/i), cPo=col(/^poste/i);
   const c0=col(/programme pr[ée]vu/i), c1=col(/^reste [àa] manipuler/i), cTot=col(/total tcs/i), cRst=col(/total reste/i);
-  if(cName<0||cVis<0||c0<0||c1<0) throw new Error('Colonnes attendues absentes : Navires, N° VISITE, Programme prévu, Reste à manipuler.');
+  if(cName<0||cVis<0) throw new Error('Colonnes attendues absentes : Navires, N° VISITE.');
+  const light=c0<0||c1<0, cEtc=col(/^ETC/i); /* v7.89 : fichier allégé (sans Programme prévu / Reste à manipuler, avec ETC) : fusionné avec la dernière situation complète */
   const cArm=col(/armateur/i), cCon=col(/consignataire/i), cLen=col(/^long/i), cEta=col(/arriv[ée]e/i), cAcc=col(/accostage/i), cDep=col(/appareillage/i), cVoy=col(/VOYAGE/i);
   const n=x=>{ const v=typeof x==='number'?x:parseFloat(String(x).replace(/\s/g,'').replace(',','.')); return isFinite(v)?v:0; };
   const dt=x=>{ if(typeof x!=='number'||x<30000) return null; const d=XLSX.SSF.parse_date_code(x); return d?casaToUtc(d.y,d.m-1,d.d,d.H,d.M):null; };
   const pos=x=>{ const t=String(x).trim(); return !t?'':/^\d+(\.0+)?$/.test(t)?'P'+parseInt(t,10):t; };
   const blk=(r,c)=>({impP:n(r[c]),impV:n(r[c+1]),expP:n(r[c+2]),expV:n(r[c+3]),deb:n(r[c+4])});
   const vessels=[];
-  for(let i=hr+2;i<R.length;i++){ const r=R[i], nm=normN(r[cName]); if(!nm) continue;
+  const stRe=/^(PR[EÉ]VISION|ACCOST|APPAREIL|TERMIN)/i, first=(R[hr+1]||[]).some(x=>stRe.test(nh(x)))?hr+1:hr+2;
+  for(let i=first;i<R.length;i++){ const r=R[i], nm=normN(r[cName]); if(!nm) continue;
     const st0=normN(r[cSt]), st=/APPAREIL/.test(st0)?'Appareillé':/TERMIN|PARTI/.test(st0)?'Terminé':/ACCOST/.test(st0)?'Accosté':'Prévision';
-    const prog=blk(r,c0), rest=blk(r,c1), sum=o=>o.impP+o.impV+o.expP+o.expV+o.deb;
+    const z={impP:0,impV:0,expP:0,expV:0,deb:0}, prog=c0>=0?blk(r,c0):z, rest=c1>=0?blk(r,c1):{...z}, sum=o=>o.impP+o.impV+o.expP+o.expV+o.deb;
     vessels.push({name:nm,status:st,statusRaw:String(r[cSt]||'').trim(),armateur:String(r[cArm]||'').trim(),consignataire:String(r[cCon]||'').trim(),len:Math.round(n(r[cLen])),
       eta:dt(r[cEta]),berth:cAcc>=0?dt(r[cAcc]):null,dep:cDep>=0?dt(r[cDep]):null,visit:String(r[cVis]||'').trim().replace(/\.0+$/,''),voyage:String(r[cVoy]||'').trim(),
-      poste:pos(r[cPo]),prog,total:cTot>=0&&n(r[cTot])?n(r[cTot]):sum(prog),rest,restTotal:cRst>=0&&r[cRst]!==''?n(r[cRst]):sum(rest)}); }
+      poste:pos(r[cPo]),etc:cEtc>=0&&typeof r[cEtc]==='number'&&r[cEtc]>30000?dt(r[cEtc]+(typeof r[cEtc+1]==='number'?r[cEtc+1]:0)):null,prog,total:cTot>=0&&n(r[cTot])?n(r[cTot]):sum(prog),rest,restTotal:cRst>=0&&r[cRst]!==''?n(r[cRst]):sum(rest)}); }
   if(!vessels.length) throw new Error('Aucun navire dans la situation.');
   const y=+dm[3], mo=+dm[2]-1, d=+dm[1];
+  if(light&&sit){ vessels.forEach(v=>{ const b=sit.vessels.find(x=>v.visit?x.visit===v.visit:(x.name===v.name&&!x.visit)); if(b){ v.prog=b.prog; v.rest=b.rest; v.total=b.total; v.restTotal=b.restTotal; } }); }
   return {id:`${y}${p2(mo+1)}${p2(d)}`,ts:casaToUtc(y,mo,d,8,0),date:`${y}-${p2(mo+1)}-${p2(d)}`,vessels};
 }
 let sit=null;
