@@ -1032,10 +1032,10 @@ function parseSituation(wb){
   let dm=null; R.slice(0,12).forEach(l=>l.forEach(x=>{ const m=String(x).match(/SITUATION\s+DU\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/i); if(m) dm=m; }));
   if(!dm) throw new Error('Date de la situation introuvable (ligne « SITUATION DU jj/mm/aaaa »).');
   const nh=x=>String(x==null?'':x).replace(/[\u00a0\s]+/g,' ').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  const hr=R.findIndex((l,i)=>i<40&&l.some(x=>/^(NOM DU )?NAVIRES?\b/.test(nh(x)))&&[l,R[i+1]||[]].some(q=>q.some(x=>/VISITE/.test(nh(x)))));
-  if(hr<0){ const seen=R.slice(3,9).map((l,i)=>(i+4)+':'+l.map(x=>String(x==null?'':x).trim().slice(0,14)).filter(Boolean).slice(0,6).join('|')).filter(t=>t.length>3).join(' // '); throw new Error("En-tête du tableau introuvable (Navires / N° VISITE). Lignes : "+seen.slice(0,170)); }
+  const hr=R.findIndex((l,i)=>i<40&&l.some(x=>/^(NOM DU )?NAVIRES?\b/.test(nh(x)))&&[l,R[i+1]||[]].some(q=>q.some(x=>/VISITE|ESCALE/.test(nh(x)))));
+  if(hr<0){ const seen=R.slice(4,8).map((l,i)=>(i+5)+':'+l.map(x=>String(x==null?'':x).trim().slice(0,7)).filter(Boolean).slice(0,13).join('|')).filter(t=>t.length>3).join(' // '); throw new Error("En-tête du tableau introuvable (Navires / N° VISITE). Lignes : "+seen.slice(0,190)); }
   const H=R[hr].map((x,c)=>String(x||(R[hr+1]||[])[c]||'').replace(/\s+/g,' ').trim()), H2=(R[hr+1]||[]).map(x=>String(x).replace(/\s+/g,' ').trim());
-  const col=re=>H.findIndex(x=>re.test(x)), cName=col(/^(nom du )?navires?\b/i), cSt=H.findIndex(x=>/^pr[ée]vision$/i.test(x)), cVis=col(/VISITE/i), cPo=col(/^poste/i);
+  const col=re=>H.findIndex(x=>re.test(x)), cName=col(/^(nom du )?navires?\b/i), cSt=H.findIndex(x=>/^pr[ée]vision$/i.test(x)), cVis=col(/VISITE|ESCALE/i), cPo=col(/^poste/i);
   const c0=col(/programme pr[ée]vu/i), c1=col(/^reste [àa] manipuler/i), cTot=col(/total tcs/i), cRst=col(/total reste/i);
   if(cName<0||cVis<0) throw new Error('Colonnes attendues absentes : Navires, N° VISITE.');
   const light=c0<0||c1<0, cEtc=col(/^ETC/i); /* v7.89 : fichier allégé (sans Programme prévu / Reste à manipuler, avec ETC) : fusionné avec la dernière situation complète */
