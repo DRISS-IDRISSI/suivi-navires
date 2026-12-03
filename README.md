@@ -231,6 +231,8 @@ Un shift sans navire en travail (rapport de 5 lignes, ex. S3 de nuit) est accept
 
 Fichier « Situation » allégé (sans Programme prévu / Reste à manipuler, avec ETC) : accepté ; le programme et le reste de la dernière situation complète sont conservés, statut, poste, dates et ETC sont mis à jour.
 
+Fichier « Situation » sans colonne N° VISITE : accepté ; les numéros de visite sont repris de la dernière situation (par nom de navire et date d'arrivée).
+
 ## v7.88 — Fiche conteneur : « EMBARQUÉ » / « SORTIE EN VILLE », sans texte redondant
 
 Le grand cadre affiche **EMBARQUÉ** (chargé sur un navire : export ou transbordement, avec navire, date et heure) ou **SORTIE EN VILLE** (livré sur camion, d'après l'inventaire N4 : conteneur « Departed » dont la visite de sortie n'est pas un navire) à la place de « PARTI ». Les trois phrases « Import · déchargé… », « Export · chargé… » et « Le conteneur est arrivé puis reparti… » sont supprimées : le tableau entrées / sorties donne la même information.
