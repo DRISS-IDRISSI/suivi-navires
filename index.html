@@ -294,11 +294,39 @@ function num(v){ if(typeof v==='number') return v; if(v==null) return null;
   const s=String(v).replace(/[\s  ]/g,'').replace(',','.'); const n=parseFloat(s); return isNaN(n)?null:n; }
 function parseTs(s){ const m=String(s||'').match(/(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})/); if(!m) return null;
   return new Date(+m[3],+m[2]-1,+m[1],+m[4],+m[5]); }
+/* v17 : date du rapport de shift : cellule S2 en priorite, sinon recherche dans les premieres lignes (texte jj/mm/aaaa hh:mm, date ISO, numero de serie Excel, ou « Shift End Key » aaaammjjhhmm)*/
+function findShiftDate(R) {
+  const P = (n) => String(n).padStart(2, "0");
+  const fromText = (t) => {
+    let m = t.match(/(\d{2})\/(\d{2})\/(\d{4})\s+(\d{1,2}):(\d{2})/);
+    if (m) return { y: +m[3], mo: +m[2], d: +m[1], h: +m[4], mi: +m[5] };
+    m = t.match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+    if (m) return { y: +m[1], mo: +m[2], d: +m[3], h: +m[4], mi: +m[5] };
+    return null;
+  };
+  const s2 = (R[1] || [])[18];
+  if (typeof s2 === "string") { const r = fromText(s2); if (r) return r; }
+  for (let i = 0; i < Math.min(R.length, 6); i++) {
+    for (const v of R[i] || []) {
+      if (typeof v === "string" && !/\s-\s/.test(v)) { const r = fromText(v); if (r) return r; }
+      else if (typeof v === "number" && v > 40000 && v < 80000 && v % 1 > 0) {
+        const dt = new Date(Math.round((v - 25569) * 1440) * 60000);
+        return { y: dt.getUTCFullYear(), mo: dt.getUTCMonth() + 1, d: dt.getUTCDate(), h: dt.getUTCHours(), mi: dt.getUTCMinutes() };
+      }
+    }
+  }
+  for (const l of R.slice(0, 40)) for (const v of l || []) {
+    const m = String(v).trim().match(/^(20\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/);
+    if (m) return { y: +m[1], mo: +m[2], d: +m[3], h: +m[4], mi: +m[5] };
+  }
+  return null;
+}
 function parseWorkbook(wb){
   const ws=wb.Sheets[wb.SheetNames[0]];
   const R=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
   const row=(i,c)=>(R[i]||[])[c];
-  const gen=parseTs(row(1,18)); if(!gen) throw new Error("Date du rapport introuvable (cellule S2).");
+  const dtf=findShiftDate(R); if(!dtf){ const seen=R.slice(0,6).map((l,i)=>"L"+(i+1)+": "+l.map(x=>String(x==null?"":x).trim()).filter(Boolean).slice(0,8).join(" | ")).filter(t=>t.length>5).join(" // "); throw new Error("Date du rapport introuvable (cellule S2). Lignes lues : "+seen.slice(0,500)); }
+  const gen=new Date(dtf.y,dtf.mo-1,dtf.d,dtf.h,dtf.mi);
   const win=String(row(1,6)||''), shift=String(row(1,0)||'').trim();
   const vessels=[];
   for(let r=0;r<R.length;r++){
@@ -311,7 +339,7 @@ function parseWorkbook(wb){
     }
     if(v.visit) vessels.push(v);
   }
-  if(!vessels.length) throw new Error("Aucun navire WORKING trouvé dans ce fichier.");
+  if(!vessels.length) throw new Error("Rapport de shift vide : aucun navire en travail sur ce shift (rien à importer).");
   const p=n=>String(n).padStart(2,'0');
   const id=''+gen.getFullYear()+p(gen.getMonth()+1)+p(gen.getDate())+p(gen.getHours())+p(gen.getMinutes());
   return {id,ts:gen.getTime(),shift,window:win,vessels};
@@ -1587,7 +1615,7 @@ const poste=v=>meta[v.visit]||(sitBy(v.visit)||{}).poste||'';
 let cman={};
 const manFor=id=>{ const m=cman[id]; if(!m||!m.vessel) return null; const sn=lastSnap(), hh=lastHour(); if((sn&&m.ts<sn.ts)||(hh&&hh.ts&&hh.cranes.some(c=>c.id===id&&c.visit)&&m.ts<hh.ts)) return null; return m; };
 /* navire de chaque portique d'apres le dernier rapport horaire (nouveau format : VISIT_ID + VESSEL_NAME) */
-const APP_V='7.88';
+const APP_V='7.89';
 const mbxHM=iso=>{ const t=Date.parse(iso); return isNaN(t)?'—':new Date(t).toLocaleString('fr-FR',{timeZone:TZ,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(',',''); };
 /* etat de la reception automatique des e-mails (ecrit par la fonction mailbox toutes les 5 minutes) : visible des responsables seulement */
 const mbxWarn=()=>{ if(!MBX||!canDrv()) return ''; const age=(Date.now()-Date.parse(MBX.t))/60000, rec=MBX.dernier_recu?(Date.now()-Date.parse(MBX.dernier_recu))/60000:null; let m='';

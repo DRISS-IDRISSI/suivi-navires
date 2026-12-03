@@ -224,6 +224,11 @@ Nouvel onglet **Direction**, visible par tous les profils (menu ☰ > Direction 
 ## v7.27 — Ligne de diagnostic
 - Au bas de l'écran Direction : version de l'application, dernier rapport horaire en base (date/heure, ancien ou nouveau format, nombre de portiques avec navire) et dernier rapport de shift. Permet de vérifier d'un coup d'œil que la bonne version est chargée et que les rapports entrent.
 
+## v7.89 — Rapport de fin de shift : date du rapport lue de façon tolérante
+
+Si la cellule S2 n'est pas lisible (nouveau modèle « V2_DESIGN »), la date est cherchée dans les premières lignes (texte jj/mm/aaaa hh:mm, date ISO, numéro de série Excel, ou « Shift End Key »). En cas d'échec, le message d'erreur affiche les lignes lues pour diagnostic. Fonction ingest-report v17 à redéployer.
+Un shift sans navire en travail (rapport de 5 lignes, ex. S3 de nuit) est accepté comme rapport vide : plus de bandeau rouge, rien n'est enregistré.
+
 ## v7.88 — Fiche conteneur : « EMBARQUÉ » / « SORTIE EN VILLE », sans texte redondant
 
 Le grand cadre affiche **EMBARQUÉ** (chargé sur un navire : export ou transbordement, avec navire, date et heure) ou **SORTIE EN VILLE** (livré sur camion, d'après l'inventaire N4 : conteneur « Departed » dont la visite de sortie n'est pas un navire) à la place de « PARTI ». Les trois phrases « Import · déchargé… », « Export · chargé… » et « Le conteneur est arrivé puis reparti… » sont supprimées : le tableau entrées / sorties donne la même information.
