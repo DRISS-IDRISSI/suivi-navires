@@ -224,6 +224,10 @@ Nouvel onglet **Direction**, visible par tous les profils (menu ☰ > Direction 
 ## v7.27 — Ligne de diagnostic
 - Au bas de l'écran Direction : version de l'application, dernier rapport horaire en base (date/heure, ancien ou nouveau format, nombre de portiques avec navire) et dernier rapport de shift. Permet de vérifier d'un coup d'œil que la bonne version est chargée et que les rapports entrent.
 
+## v7.92 — Stock plein import : délai de séjour moyen par terminal
+
+Tableau TC3 / TCE / les deux : moyenne, moyenne hors conteneurs de plus d'un an, médiane. Calculé dans l'application à partir des séjours du stock (aucune agrégation côté base).
+
 ## v7.91 — Stock plein import : correction du panneau de synthèse
 
 Les requêtes de comptage partageaient leurs filtres : date « — », TCE et répartition à 0. Une requête indépendante par comptage.
