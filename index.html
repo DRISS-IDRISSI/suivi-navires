@@ -1408,8 +1408,8 @@ const ctnYard=p=>String(p||'').replace(/^Y-[A-Z0-9]+-/,'');   /* Y-TCC-BZ083B07 
 const ctnPos=p=>{ const m=String(p||'').match(/^V-\d+-(\d{2})(\d{2})(\d{2})$/); return m?`navire baie ${m[1]} · rang ${m[2]} · niveau ${m[3]}`:(p?'position '+ctnYard(p):'—'); };
 const ctnShort=p=>{ const m=String(p||'').match(/^V-\d+-(\d{2})(\d{2})(\d{2})$/); if(m) return `navire ${m[1]}-${m[2]}-${m[3]}`; const y=ctnYard(p); return /^(PT|STS)\d/.test(y)?'portique '+y:(y||'—'); };
 const ctnDate=t=>t?t.slice(8,10)+'/'+t.slice(5,7)+'/'+t.slice(0,4)+' à '+t.slice(11,16):'—';
-async function ctnInfoLoad(){ const [r,q]=await Promise.all([sb.from('n4_inventory').select('snap',{count:'exact'}).order('snap',{ascending:false}).limit(1), sb.from('n4_invphys').select('snap',{count:'exact'}).order('snap',{ascending:false}).limit(1)]); ctnInfo=r.error?null:{snap:(r.data&&r.data[0]&&r.data[0].snap)||'',n:r.count||0}; ctnInfoP=q.error?null:{snap:(q.data&&q.data[0]&&q.data[0].snap)||'',n:q.count||0};  const T=sb.from('n4_stock'), c=f=>f(T.select('unit',{count:'exact',head:true})).then(x=>x.error?null:(x.count||0));
-  const [sn,tot,t3,te,a7,a15,a30,a31,a365]=await Promise.all([T.select('snap').order('snap',{ascending:false}).limit(1), c(q=>q), c(q=>q.eq('terminal','TC3')), c(q=>q.eq('terminal','TCE')), c(q=>q.lte('sejour',7)), c(q=>q.gt('sejour',7).lte('sejour',15)), c(q=>q.gt('sejour',15).lte('sejour',30)), c(q=>q.gt('sejour',30)), c(q=>q.gt('sejour',365))]);
+async function ctnInfoLoad(){ const [r,q]=await Promise.all([sb.from('n4_inventory').select('snap',{count:'exact'}).order('snap',{ascending:false}).limit(1), sb.from('n4_invphys').select('snap',{count:'exact'}).order('snap',{ascending:false}).limit(1)]); ctnInfo=r.error?null:{snap:(r.data&&r.data[0]&&r.data[0].snap)||'',n:r.count||0}; ctnInfoP=q.error?null:{snap:(q.data&&q.data[0]&&q.data[0].snap)||'',n:q.count||0};  const T=()=>sb.from('n4_stock'), c=f=>f(T().select('unit',{count:'exact',head:true})).then(x=>x.error?null:(x.count||0)); /* un constructeur de requête par appel : ils partagent leur adresse, les filtres s'additionneraient */
+  const [sn,tot,t3,te,a7,a15,a30,a31,a365]=await Promise.all([T().select('snap').order('snap',{ascending:false}).limit(1), c(q=>q), c(q=>q.eq('terminal','TC3')), c(q=>q.eq('terminal','TCE')), c(q=>q.lte('sejour',7)), c(q=>q.gt('sejour',7).lte('sejour',15)), c(q=>q.gt('sejour',15).lte('sejour',30)), c(q=>q.gt('sejour',30)), c(q=>q.gt('sejour',365))]);
   ctnInfoS=sn.error||tot==null?null:{snap:(sn.data&&sn.data[0]&&sn.data[0].snap)||'',n:tot,tc3:t3,tce:te,b:[a7,a15,a30,a31],old:a365}; }
 
 async function ctnSearch(){
@@ -1655,7 +1655,7 @@ const poste=v=>meta[v.visit]||(sitBy(v.visit)||{}).poste||'';
 let cman={};
 const manFor=id=>{ const m=cman[id]; if(!m||!m.vessel) return null; const sn=lastSnap(), hh=lastHour(); if((sn&&m.ts<sn.ts)||(hh&&hh.ts&&hh.cranes.some(c=>c.id===id&&c.visit)&&m.ts<hh.ts)) return null; return m; };
 /* navire de chaque portique d'apres le dernier rapport horaire (nouveau format : VISIT_ID + VESSEL_NAME) */
-const APP_V='7.90';
+const APP_V='7.91';
 const mbxHM=iso=>{ const t=Date.parse(iso); return isNaN(t)?'—':new Date(t).toLocaleString('fr-FR',{timeZone:TZ,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(',',''); };
 /* etat de la reception automatique des e-mails (ecrit par la fonction mailbox toutes les 5 minutes) : visible des responsables seulement */
 const mbxWarn=()=>{ if(!MBX||!canDrv()) return ''; const age=(Date.now()-Date.parse(MBX.t))/60000, rec=MBX.dernier_recu?(Date.now()-Date.parse(MBX.dernier_recu))/60000:null; let m='';

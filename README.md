@@ -224,6 +224,10 @@ Nouvel onglet **Direction**, visible par tous les profils (menu ☰ > Direction 
 ## v7.27 — Ligne de diagnostic
 - Au bas de l'écran Direction : version de l'application, dernier rapport horaire en base (date/heure, ancien ou nouveau format, nombre de portiques avec navire) et dernier rapport de shift. Permet de vérifier d'un coup d'œil que la bonne version est chargée et que les rapports entrent.
 
+## v7.91 — Stock plein import : correction du panneau de synthèse
+
+Les requêtes de comptage partageaient leurs filtres : date « — », TCE et répartition à 0. Une requête indépendante par comptage.
+
 ## v7.90 — Stock plein import (TC_STOCK_IMPORT_AAAA-MM-JJ.xlsx)
 
 Import du rapport « TC · Stock plein import » (requête Navis N4) : conteneurs pleins import au parc, terminal (TC3 / TCE), séjour, position. Table `n4_stock` (SUPABASE_table_n4_stock.sql) ; chaque import remplace le précédent. Onglet Conteneur : panneau de synthèse (total, TC3 / TCE, répartition par durée de séjour, conteneurs de plus d'un an) ; fiche conteneur : position du stock si elle est plus récente que l'inventaire N4 (position réécrite en écriture N4 : M01105.A → M011A05), terminal, séjour, navire d'arrivée, scellé. Recherche par numéro ou position. Fonction ingest-report v20 et boîte mail v11 : le fichier reçu par mail est importé automatiquement.
