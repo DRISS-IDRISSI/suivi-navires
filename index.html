@@ -159,6 +159,7 @@ body.dirmode #snapSel,body.dirmode label[for=snapSel],body.dirmode #btnImport,bo
 .m-obj{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#e8eef3;border-radius:12px;padding:8px 12px;margin:8px 0;color:#1f3a6e;font-size:13px}.m-obj input{width:70px;border:1px solid #c5d2e0;border-radius:8px;padding:6px;font-size:16px;text-align:center;background:#fff;color:#1f3a6e}
 .m-up{display:block;text-align:center;background:#3b82c4;color:#fff;border-radius:12px;padding:12px;font-weight:600;cursor:pointer}
 .d-pg{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:#5b6f8f;padding:6px 6px 0}.d-day{font-weight:700;color:#1f3a6e;margin:10px 4px 4px;text-transform:capitalize}
+mark.d-pc{display:inline-block!important;background:#1f3a6d;color:#fff!important;border-radius:10px;padding:1px 9px;font-size:12px!important;font-weight:700;letter-spacing:.03em;margin:0 0 0 6px!important;vertical-align:middle;white-space:nowrap}mark.d-pc1{background:#7f8fb0}mark.d-pc0{background:#e2e6ee;color:#5b6f8f!important;font-weight:600}
 .d-pv{display:flex;justify-content:space-between;gap:10px;background:#e8eef3;border-radius:12px;padding:9px 12px;margin-bottom:6px}.d-pv b{display:block;color:#1f3a6e}.d-pv span{font-size:12px;color:#5b6f8f}.d-pv div:last-child{text-align:right}.d-pv strong{color:#1f3a6e;font-size:17px;display:block}
 .d-tot{background:var(--bg2);border-radius:14px;padding:8px 10px;margin:2px 0 10px}.d-tot .m-two{margin-top:2px}
 .d-warn{background:#fbefd6;color:#a86a00;border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:13.5px}
@@ -1070,6 +1071,8 @@ function adjPlan(){ snaps.forEach(sn=>(sn.vessels||[]).forEach(v=>{
   const exE=Math.min(ex,(e.prog&&e.prog.expV)||0); v.rem=v._r0+ex; if(exE>0) v.remE=(v._e0||0)+exE; v.plan={total:e.total,extra:ex,extraE:exE}; })); }
 const sitByName=nm=>{ if(!sit) return null; const k=normN(nm); const L=sit.vessels.filter(e=>normN(e.name)===k); return L.find(e=>e.status!=='Appareillé'&&e.status!=='Terminé')||L[0]||null; };
 const posteTerm=po=>{ const m=String(po||'').match(/(\d+)/); if(!m) return /TCE/i.test(po||'')?'TCE':null; const k=+m[1]; return k>=80?'TC3':k>=70?'TCE':null; };   /* P70-P79 = TCE, P80-P89 = TC3 */
+/* pastille du poste (navires à quai et navires prévus) : numéro de poste + terminal ; « TC3 » / « TCE » seul = terminal annoncé, poste pas encore attribué */
+const posteChip=e=>{ const po=String((e&&e.poste)||'').trim(); if(!po) return '<mark class="d-pc d-pc0">poste à définir</mark>'; if(/^P?\d+$/i.test(po)){ const t=posteTerm(po); return `<mark class="d-pc">POSTE ${esc(po.toUpperCase().replace(/^(\d)/,'P$1'))}${t?' · '+t:''}</mark>`; } return `<mark class="d-pc d-pc1">${esc(po)} · poste à définir</mark>`; };
 /* ---- enregistrement partage (table escale_meta) avec file d'attente locale ---- */
 const pendGet=()=>{ try{ return JSON.parse(localStorage.getItem('pend')||'{}'); }catch(e){ return {}; } };
 const pendSet=o=>{ try{ localStorage.setItem('pend',JSON.stringify(o)); }catch(e){} };
@@ -1660,7 +1663,7 @@ const poste=v=>meta[v.visit]||(sitBy(v.visit)||{}).poste||'';
 let cman={};
 const manFor=id=>{ const m=cman[id]; if(!m||!m.vessel) return null; const sn=lastSnap(), hh=lastHour(); if((sn&&m.ts<sn.ts)||(hh&&hh.ts&&hh.cranes.some(c=>c.id===id&&c.visit)&&m.ts<hh.ts)) return null; return m; };
 /* navire de chaque portique d'apres le dernier rapport horaire (nouveau format : VISIT_ID + VESSEL_NAME) */
-const APP_V='7.92';
+const APP_V='7.93';
 const mbxHM=iso=>{ const t=Date.parse(iso); return isNaN(t)?'—':new Date(t).toLocaleString('fr-FR',{timeZone:TZ,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(',',''); };
 /* etat de la reception automatique des e-mails (ecrit par la fonction mailbox toutes les 5 minutes) : visible des responsables seulement */
 const mbxWarn=()=>{ if(!MBX||!canDrv()) return ''; const age=(Date.now()-Date.parse(MBX.t))/60000, rec=MBX.dernier_recu?(Date.now()-Date.parse(MBX.dernier_recu))/60000:null; let m='';
@@ -1995,7 +1998,7 @@ function mList(s){
   const lv=L.some(v=>LV.has(v))&&lh?` · mis à jour avec le rapport horaire de ${hTime(lh)}`:'';
   const tot=L.reduce((a,v)=>a+(rm(v)||0),0);
   const known=new Set(s.vessels.map(v=>v.visit)), nw=sit?sit.vessels.filter(e=>e.status==='Accosté'&&!goneV(e.visit)&&!known.has(e.visit)&&(T==='ALL'||!posteTerm(e.poste)||posteTerm(e.poste)===T)):[];
-  const ncard=e=>{ const done=Math.max(0,e.total-e.restTotal), pc=e.total?100*done/e.total:null; return `<article class="m-card"><div class="m-ch">${IC.ship}<div><b>${esc(e.name)}</b><span>${esc(posteTerm(e.poste)||'')}${e.poste?' · '+esc(e.poste):''} · Escale ${esc(e.visit)}</span></div><strong>${pc==null?'—':fmt(pc,1)+' %'}</strong></div>
+  const ncard=e=>{ const done=Math.max(0,e.total-e.restTotal), pc=e.total?100*done/e.total:null; return `<article class="m-card"><div class="m-ch">${IC.ship}<div><b>${esc(e.name)}</b>${posteChip(e)}<span>Escale ${esc(e.visit)}</span></div><strong>${pc==null?'—':fmt(pc,1)+' %'}</strong></div>
       <div class="m-prog">${mBar(pc)}<div><span><b>${fmt(done)}</b> faits</span><span><b>${fmt(e.restTotal)}</b> restants</span></div></div><p class="m-note" style="margin:6px 4px 2px">Situation de 08 h (nouvel accostage) : en attente du prochain rapport de shift pour le détail.</p></article>`; };
   return mTop('Suivez vos navires à tout instant',`Terminal ${T==='ALL'?'TCE + TC3':T} · rapport de shift ${esc(LT(s,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))}${lv}`)
    +`<div class="m-body">${segHtml(T,'pilot')}<div class="m-kpi"><div><b>${L.filter(v=>v.rem>0).length}</b><span>en cours</span></div><div><b>${fmt(tot)}</b><span>restants</span></div><div><b>${L.filter(v=>v.rem===0).length}</b><span>à clôturer</span></div></div>
@@ -2129,12 +2132,12 @@ function renderPrev(){
   const V=sit.vessels, quai=V.filter(e=>e.status==='Accosté'&&!goneV(e.visit)).sort((a,b)=>(a.berth||0)-(b.berth||0)), prv=V.filter(e=>e.status==='Prévision').sort((a,b)=>(a.eta||0)-(b.eta||0)), dep=V.filter(e=>e.status==='Appareillé'||e.status==='Terminé'||(e.status==='Accosté'&&goneV(e.visit)));
   const live=Object.fromEntries(((lastSnap()||{}).vessels||[]).map(v=>[v.visit,v]));
   const qcard=e=>{ const done=Math.max(0,e.total-e.restTotal), pc=e.total?100*done/e.total:null, a=live[e.visit], tr=posteTerm(e.poste);
-    return `<article class="m-card"><div class="m-ch">${IC.ship}<div><b>${esc(e.name)}</b><span>${tr?esc(tr)+' · ':''}${e.poste?esc(e.poste)+' · ':''}accosté ${e.berth?ddmm(e.berth)+' '+hhmm(e.berth):'—'}</span></div><strong>${pc==null?'—':fmt(pc,1)+' %'}</strong></div>
+    return `<article class="m-card"><div class="m-ch">${IC.ship}<div><b>${esc(e.name)}</b>${posteChip(e)}<span>accosté ${e.berth?ddmm(e.berth)+' '+hhmm(e.berth):'—'}</span></div><strong>${pc==null?'—':fmt(pc,1)+' %'}</strong></div>
       <div class="m-prog">${mBar(pc)}<div><span>Prévu <b>${fmt(e.total)}</b></span><span>Restant à 08 h <b>${fmt(e.restTotal)}</b></span></div></div>
       <div class="d-pg"><span>Import : <b>${fmt(e.rest.impP)}</b> restants sur ${fmt(e.prog.impP)}</span><span>Export plein : <b>${fmt(e.rest.expP)}</b> sur ${fmt(e.prog.expP)}</span><span>Export vide : <b>${fmt(e.rest.expV)}</b> sur ${fmt(e.prog.expV)}</span></div>
       ${canImp()?`<button type="button" class="m-dep" data-dep="${esc(e.visit)}">Marquer appareillé</button>`:''}<p class="m-note" style="margin:4px 4px 2px">${esc(e.armateur)}${e.consignataire?' · '+esc(e.consignataire):''}${e.len?' · '+e.len+' m':''}${a?` · Application maintenant : <b>${fmt(rm(a))}</b> restants`:''}</p></article>`; };
   const byDay=new Map(); prv.forEach(e=>{ const k=e.eta?dayK(e.eta):'—'; if(!byDay.has(k)) byDay.set(k,[]); byDay.get(k).push(e); });
-  const pcard=e=>`<div class="d-pv"><div><b>${esc(e.name)}${e.statusRaw&&!/^pr[ée]vision$/i.test(e.statusRaw)?` <em class="d-po">${esc(e.statusRaw)}</em>`:''}</b><span>${esc(e.armateur)}${e.consignataire?' · '+esc(e.consignataire):''}${e.len?' · '+e.len+' m':''}</span></div><div><strong>${e.eta?hhmm(e.eta):'—'}</strong><span>${e.total?fmt(e.total)+' mvts prévus':'programme à venir'}</span></div></div>`;
+  const pcard=e=>`<div class="d-pv"><div><b>${esc(e.name)}${e.statusRaw&&!/^pr[ée]vision$/i.test(e.statusRaw)?` <em class="d-po">${esc(e.statusRaw)}</em>`:''}${posteChip(e)}</b><span>${esc(e.armateur)}${e.consignataire?' · '+esc(e.consignataire):''}${e.len?' · '+e.len+' m':''}</span></div><div><strong>${e.eta?hhmm(e.eta):'—'}</strong><span>${e.total?fmt(e.total)+' mvts prévus':'programme à venir'}</span></div></div>`;
   let tdy=''; try{ tdy=new Date().toLocaleDateString('en-CA',{timeZone:TZ}); }catch(e){}
   const stale=tdy&&sit.date<tdy?`<div class="d-warn">Cette situation date du ${esc(dayLab(sit.date))} : importez celle du jour (reçue à 8 h) pour mettre à jour les navires à quai et les départs.</div>`:'';
   app.innerHTML=mTop('Prévisions & situation',`Situation du ${esc(dayLab(sit.date))} à 08 h`,false,true)+`<div class="m-body">${stale}${imp}
