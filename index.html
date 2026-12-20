@@ -990,7 +990,7 @@ async function loadSnaps(retry){
   { const sr=await sb.from('situation').select('data').order('ts',{ascending:false}).limit(1); let sx=null;
     if(!sr.error&&sr.data&&sr.data.length) sx=sr.data[0].data; else { try{ sx=JSON.parse(localStorage.getItem('situation')||'null'); }catch(e){} }
     sit=sx; learnArm(); }
-  { ING=[]; if(canImp()){ try{ const ir=await sb.from('ingest_log').select('type,report_id,report_ts,status,reasons').eq('status','rejected').gte('ts',new Date(Date.now()-48*3600000).toISOString()).order('ts',{ascending:false}).limit(20); if(!ir.error&&ir.data) ING=ir.data; }catch(e){} } }
+  { ING=[]; if(canImp()){ try{ const ir=await sb.from('ingest_log').select('type,report_id,report_ts,status,reasons').eq('status','rejected').gte('ts',new Date(Date.now()-48*3600000).toISOString()).order('ts',{ascending:false}).limit(20); if(!ir.error&&ir.data) ING=ir.data; }catch(e){} try{ const er=await sb.from('ingest_log').select('ts').eq('type','shift').eq('status','empty').order('ts',{ascending:false}).limit(1); if(!er.error&&er.data&&er.data[0]) EMPT=Date.parse(er.data[0].ts)||0; }catch(e){} } }
   const sig=JSON.stringify(meta)+JSON.stringify(lm)+'B'+(mbv?mbv.t:'')+'S'+(sit?sit.id:'')+'#'+data.length+':'+(data.length?data[data.length-1].data.id:'')+':'+JSON.stringify(data.slice(-1))+'|'+hd.length+':'+(hd.length?hd[hd.length-1].id:'')+'|R'+rd.length+':'+(rd.length?rd[rd.length-1].id:'')+'|D'+dd.length+':'+(dd.length?dd[dd.length-1].id+':'+dd[dd.length-1].rtg.length+':'+dd[dd.length-1].sc.length+':'+dd[dd.length-1].rtg.reduce((a,r)=>a+r.total,0)+':'+dd[dd.length-1].sc.reduce((a,r)=>a+r.total,0):'');
   if(sig===lastSig) return; lastSig=sig;
   hours=hd; rtgs=rd; drivers=dd; if(!drvKey||!dd.some(x=>x.id===drvKey)) drvKey=dd.length?dd[dd.length-1].id:null; snaps=[]; mergeSnaps(data.map(r=>r.data)); adjPlan(); render();
@@ -1144,7 +1144,7 @@ function vHourly(h){ const c={e:[],w:[]}; vTs(h.ts,c,'Rapport horaire'); const c
 /* import manuel : un rapport « impossible » n'est enregistre que si l'utilisateur le confirme */
 const vAsk=(name,c)=>!c.e.length||confirm(`${name} : rapport suspect, probablement erroné.\n\n- ${c.e.slice(0,5).join('\n- ')}\n\nL'importer quand même ?`);
 /* ---- v7.56 : bandeau « flux de donnees » (rapports en retard, rapports refuses) ---- */
-let ING=[];
+let ING=[], EMPT=0;   /* EMPT : réception du dernier rapport de shift vide (aucun navire en travail), non enregistré mais bien reçu */
 const FLOW_T={hour:[90,180],shift:[570,780],sit:[1800,3240]};   /* minutes : alerte, critique */
 const ageTxt=m=>m<90?Math.round(m)+' min':m<2880?Math.floor(m/60)+' h '+String(Math.round(m%60)).padStart(2,'0'):Math.round(m/1440)+' jours';
 const freshMin=()=>{ const t=[lastHour(),lastSnap()].filter(Boolean).map(x=>x.rx||x.ts); return t.length?(Date.now()-Math.max(...t))/60000:null; };
@@ -1152,7 +1152,8 @@ const dataStale=()=>{ const m=freshMin(); return m!=null&&m>FLOW_T.hour[1]; };
 function flowItems(){ const now=Date.now(), o=[], h=lastHour(), s=lastSnap();
   const chk=(k,x,label,act)=>{ if(!x) return; const age=(now-(x.rx||x.ts))/60000, t=FLOW_T[k], lv=age>t[1]?'crit':age>t[0]?'warn':null; if(lv) o.push([lv,label,`Dernier reçu il y a ${ageTxt(age)}. ${act}`]); };
   chk('hour',h,'Rapport horaire en retard','Vérifier la tâche Outlook / Power Automate ou appeler le SI. Au-delà de 3 h, les heures de fin estimées sont masquées.');
-  chk('shift',s,'Rapport de shift en retard','Attendu toutes les 8 h : vérifier l\'envoi du rapport de fin de shift.');
+  const sE=EMPT?{ts:s?s.ts:EMPT,rx:Math.max(EMPT,s?(s.rx||s.ts):0)}:s;
+  chk('shift',sE,'Rapport de shift en retard','Attendu toutes les 8 h : vérifier l\'envoi du rapport de fin de shift.');
   chk('sit',sit,'Situation des navires ancienne','Le total prévu par navire (correction du restant) peut ne plus être à jour.');
   if(canImp()){ const rej=ING.filter(r=>r.status==='rejected').filter(r=>{ const rt=Date.parse(r.report_ts)||0; return r.type==='horaire'?!(h&&h.ts>=rt):r.type==='shift'?!(s&&s.ts>=rt):true; });
     if(rej.length) o.push(['crit',`${rej.length} rapport${rej.length>1?'s':''} refusé${rej.length>1?'s':''} à l'entrée`,rej.slice(0,3).map(r=>`${r.type==='shift'?'Shift':'Horaire'} ${LT({id:r.report_id},{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} : ${(r.reasons||[]).slice(0,2).join(' ; ')}`).join(' — ')+'. Les chiffres affichés viennent du rapport précédent. Vérifier le fichier avec le SI ; pour le forcer, l\'importer à la main.']); }
@@ -1663,7 +1664,7 @@ const poste=v=>meta[v.visit]||(sitBy(v.visit)||{}).poste||'';
 let cman={};
 const manFor=id=>{ const m=cman[id]; if(!m||!m.vessel) return null; const sn=lastSnap(), hh=lastHour(); if((sn&&m.ts<sn.ts)||(hh&&hh.ts&&hh.cranes.some(c=>c.id===id&&c.visit)&&m.ts<hh.ts)) return null; return m; };
 /* navire de chaque portique d'apres le dernier rapport horaire (nouveau format : VISIT_ID + VESSEL_NAME) */
-const APP_V='7.93';
+const APP_V='7.94';
 const mbxHM=iso=>{ const t=Date.parse(iso); return isNaN(t)?'—':new Date(t).toLocaleString('fr-FR',{timeZone:TZ,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(',',''); };
 /* etat de la reception automatique des e-mails (ecrit par la fonction mailbox toutes les 5 minutes) : visible des responsables seulement */
 const mbxWarn=()=>{ if(!MBX||!canDrv()) return ''; const age=(Date.now()-Date.parse(MBX.t))/60000, rec=MBX.dernier_recu?(Date.now()-Date.parse(MBX.dernier_recu))/60000:null; let m='';

@@ -224,6 +224,10 @@ Nouvel onglet **Direction**, visible par tous les profils (menu ☰ > Direction 
 ## v7.27 — Ligne de diagnostic
 - Au bas de l'écran Direction : version de l'application, dernier rapport horaire en base (date/heure, ancien ou nouveau format, nombre de portiques avec navire) et dernier rapport de shift. Permet de vérifier d'un coup d'œil que la bonne version est chargée et que les rapports entrent.
 
+## v7.94 — Bandeau « rapport de shift en retard » : un rapport vide compte comme reçu
+
+Un rapport de fin de shift sans navire en travail (week-end, escale terminée) n'est pas enregistré, mais le serveur (ingest-report v21) le note dans ingest_log avec le statut « empty ». Le bandeau prend alors cette réception en compte : il ne s'affiche que si le mail manque vraiment. Aucun SQL à exécuter.
+
 ## v7.93 — Prévisions & situation : poste affiché pour les navires à quai et les navires prévus
 
 Pastille « POSTE P74 · TCE » sur chaque navire à quai et chaque arrivée prévue. Un navire prévu dont le fichier ne donne que le terminal (TC3 / TCE) affiche « TC3 · poste à définir » ; sans rien, « poste à définir ».
