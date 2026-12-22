@@ -224,6 +224,10 @@ Nouvel onglet **Direction**, visible par tous les profils (menu ☰ > Direction 
 ## v7.27 — Ligne de diagnostic
 - Au bas de l'écran Direction : version de l'application, dernier rapport horaire en base (date/heure, ancien ou nouveau format, nombre de portiques avec navire) et dernier rapport de shift. Permet de vérifier d'un coup d'œil que la bonne version est chargée et que les rapports entrent.
 
+## v7.96 — Statuts de la situation corrigés
+
+« Prévu accoster » (navire en rade) était lu comme « Accosté » : le message du matin et la page Prévisions comptaient des navires à quai en trop. Maintenant seul « Accosté » = à quai. « En rade » = « Prévu accoster » ou « Attente extra-portuaire ». Les situations déjà enregistrées sont corrigées à l'affichage ; ingest-report v22 corrige l'enregistrement. Avertissement si le dernier jour du rapport de trafic semble incomplet.
+
 ## v7.95 — Message du matin (WhatsApp)
 
 Page Prévisions & situation (comptes responsables) : message prêt à copier, au format de M. Boulif : trafic réalisé 2026 vs 2025 (journée, mois en cours, global en EVP), nombre de navires à quai / en rade / prévus 48 h, puis la liste des navires en rade et des arrivées prévues avec leur ETA. Un avertissement s'affiche si le trafic d'hier ou la situation du jour ne sont pas encore reçus. « En rade » = navire prévu dont l'ETA est dépassé et qui n'est pas à quai.

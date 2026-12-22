@@ -991,6 +991,7 @@ async function loadSnaps(retry){
   meta=mt; cman=cm; depM=dp;
   { const sr=await sb.from('situation').select('data').order('ts',{ascending:false}).limit(1); let sx=null;
     if(!sr.error&&sr.data&&sr.data.length) sx=sr.data[0].data; else { try{ sx=JSON.parse(localStorage.getItem('situation')||'null'); }catch(e){} }
+    if(sx&&sx.vessels) sx.vessels.forEach(v=>{ if(v.status==='Accosté'&&v.statusRaw&&!/^ACCOST/.test(normN(v.statusRaw))) v.status='Prévision'; });   /* v7.96 : « Prévu accoster » (en rade) n'est pas « Accosté » : corrige aussi les situations déjà enregistrées */
     sit=sx; learnArm(); }
   { ING=[]; if(canImp()){ try{ const ir=await sb.from('ingest_log').select('type,report_id,report_ts,status,reasons').eq('status','rejected').gte('ts',new Date(Date.now()-48*3600000).toISOString()).order('ts',{ascending:false}).limit(20); if(!ir.error&&ir.data) ING=ir.data; }catch(e){} try{ const er=await sb.from('ingest_log').select('ts').eq('type','shift').eq('status','empty').order('ts',{ascending:false}).limit(1); if(!er.error&&er.data&&er.data[0]) EMPT=Date.parse(er.data[0].ts)||0; }catch(e){} } }
   const sig=JSON.stringify(meta)+JSON.stringify(lm)+'B'+(mbv?mbv.t:'')+'S'+(sit?sit.id:'')+'#'+data.length+':'+(data.length?data[data.length-1].data.id:'')+':'+JSON.stringify(data.slice(-1))+'|'+hd.length+':'+(hd.length?hd[hd.length-1].id:'')+'|R'+rd.length+':'+(rd.length?rd[rd.length-1].id:'')+'|D'+dd.length+':'+(dd.length?dd[dd.length-1].id+':'+dd[dd.length-1].rtg.length+':'+dd[dd.length-1].sc.length+':'+dd[dd.length-1].rtg.reduce((a,r)=>a+r.total,0)+':'+dd[dd.length-1].sc.reduce((a,r)=>a+r.total,0):'');
@@ -1051,7 +1052,7 @@ function parseSituation(wb){
   const vessels=[];
   const stRe=/^(PR[EÉ]VISION|ACCOST|APPAREIL|TERMIN)/i, first=(R[hr+1]||[]).some(x=>stRe.test(nh(x)))?hr+1:hr+2;
   for(let i=first;i<R.length;i++){ const r=R[i], nm=normN(r[cName]); if(!nm) continue;
-    const st0=normN(r[cSt]), st=/APPAREIL/.test(st0)?'Appareillé':/TERMIN|PARTI/.test(st0)?'Terminé':/ACCOST/.test(st0)?'Accosté':'Prévision';
+    const st0=normN(r[cSt]), st=/APPAREIL/.test(st0)?'Appareillé':/TERMIN|PARTI/.test(st0)?'Terminé':/^ACCOST/.test(st0)?'Accosté':'Prévision';
     const z={impP:0,impV:0,expP:0,expV:0,deb:0}, prog=c0>=0?blk(r,c0):z, rest=c1>=0?blk(r,c1):{...z}, sum=o=>o.impP+o.impV+o.expP+o.expV+o.deb;
     vessels.push({name:nm,status:st,statusRaw:String(r[cSt]||'').trim(),armateur:String(r[cArm]||'').trim(),consignataire:String(r[cCon]||'').trim(),len:Math.round(n(r[cLen])),
       eta:dt(r[cEta]),berth:cAcc>=0?dt(r[cAcc]):null,dep:cDep>=0?dt(r[cDep]):null,visit:cVis>=0?String(r[cVis]||'').trim().replace(/\.0+$/,''):'',voyage:cVoy>=0?String(r[cVoy]||'').trim():'',
@@ -1666,7 +1667,7 @@ const poste=v=>meta[v.visit]||(sitBy(v.visit)||{}).poste||'';
 let cman={};
 const manFor=id=>{ const m=cman[id]; if(!m||!m.vessel) return null; const sn=lastSnap(), hh=lastHour(); if((sn&&m.ts<sn.ts)||(hh&&hh.ts&&hh.cranes.some(c=>c.id===id&&c.visit)&&m.ts<hh.ts)) return null; return m; };
 /* navire de chaque portique d'apres le dernier rapport horaire (nouveau format : VISIT_ID + VESSEL_NAME) */
-const APP_V='7.95';
+const APP_V='7.96';
 const mbxHM=iso=>{ const t=Date.parse(iso); return isNaN(t)?'—':new Date(t).toLocaleString('fr-FR',{timeZone:TZ,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(',',''); };
 /* etat de la reception automatique des e-mails (ecrit par la fonction mailbox toutes les 5 minutes) : visible des responsables seulement */
 const mbxWarn=()=>{ if(!MBX||!canDrv()) return ''; const age=(Date.now()-Date.parse(MBX.t))/60000, rec=MBX.dernier_recu?(Date.now()-Date.parse(MBX.dernier_recu))/60000:null; let m='';
@@ -2131,17 +2132,18 @@ const nbs=s=>String(s).replace(/[\u202f\u00a0]/g,' '), fN=n=>nbs(trF(n));
 function morningMsg(){
   const now=Date.now(), W=[], H48=48*3600000, dm=ts=>new Date(ts).toLocaleDateString('fr-FR',{timeZone:TZ,day:'2-digit',month:'2-digit'}), hh=ts=>new Date(ts).toLocaleTimeString('fr-FR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'}).replace(':00','h').replace(':','h');
   const T=Object.values(mon).filter(x=>x&&x.kind==='trafic').sort((a,b)=>a.ym<b.ym?-1:1); let tr=null;
-  if(T.length){ const cur=T[T.length-1], days=cur.days, last=days[days.length-1], y=cur.ym.slice(0,4), mo=+cur.ym.slice(5,7);
+  if(T.length){ const cur=T[T.length-1], days=cur.days, last=days[days.length-1], prevD=days.slice(-8,-1), y=cur.ym.slice(0,4), mo=+cur.ym.slice(5,7);
     const mE=trSum(days,'gl','e'), mE0=trSum(days,'gl','e0'); let gE=null, gE0=null;
     const B=Object.values(mon).filter(x=>x&&x.kind==='bilan'&&String(x.year)===y)[0];
     if(B&&B.T&&B.T.TOT){ let s1=0,s0=0,ok=true; for(let m=1;m<mo;m++){ const r=B.T.TOT.months[m]; if(!r||r.glE==null||r.glE0==null){ ok=false; break; } s1+=r.glE; s0+=r.glE0; } if(ok){ gE=s1+mE; gE0=s0+mE0; } }
     if(gE==null){ const ms=T.filter(x=>x.ym.slice(0,4)===y); gE=ms.reduce((q,x)=>q+trSum(x.days,'gl','e'),0); gE0=ms.reduce((q,x)=>q+trSum(x.days,'gl','e0'),0); W.push('Global : le bilan mensuel de '+y+' est absent ou incomplet, le cumul ne compte que les mois de trafic reçus.'); }
     tr={d:last.d,j:last.gl.e,j0:last.gl.e0,mE,mE0,gE,gE0};
+    { const mo7=prevD.length?prevD.reduce((q,x)=>q+(x.gl.e||0),0)/prevD.length:0; if(mo7>200&&last.gl.e<mo7*0.2) W.push('Le '+trDay(last.d)+' ne compte que '+fN(last.gl.e)+' EVP (moyenne des jours précédents : '+fN(mo7)+') : le rapport de trafic est probablement incomplet. Vérifier le fichier « Suivi Trafic Quotidien » du matin avant d\'envoyer.'); }
     const hier=new Date(now-864e5).toLocaleDateString('en-CA',{timeZone:TZ}); if(last.d<hier) W.push('Dernier rapport de trafic reçu : '+trDay(last.d)+'. La journée d\'hier n\'est pas encore dans l\'application : les chiffres ci-dessous sont ceux du '+trDay(last.d)+'.');
   } else W.push('Aucun rapport de trafic reçu : les chiffres de trafic ne peuvent pas être calculés.');
   const V=sit?sit.vessels:[], today=new Date(now).toLocaleDateString('en-CA',{timeZone:TZ});
   if(!sit) W.push('Aucune situation des navires importée.'); else if(sit.date&&sit.date<today) W.push('La situation des navires est celle du '+sit.date.slice(8,10)+'/'+sit.date.slice(5,7)+' : celle du jour n\'est pas encore arrivée.');
-  const quai=V.filter(e=>e.status==='Accosté'&&!goneV(e.visit)), rade=V.filter(e=>e.status==='Prévision'&&e.eta&&e.eta<now&&e.eta>now-72*3600000).sort((x,z)=>x.eta-z.eta), prv=V.filter(e=>e.status==='Prévision'&&e.eta&&e.eta>=now&&e.eta<=now+H48).sort((x,z)=>x.eta-z.eta);
+  const quai=V.filter(e=>e.status==='Accosté'&&!goneV(e.visit)), isRade=e=>/PR[EÉ]VU\s*ACCOST|ATTENTE/i.test(normN(e.statusRaw||'')), rade=V.filter(e=>e.status==='Prévision'&&isRade(e)).sort((x,z)=>(x.eta||0)-(z.eta||0)), prv=V.filter(e=>e.status==='Prévision'&&!isRade(e)&&e.eta&&e.eta>=now-24*3600000&&e.eta<=now+H48).sort((x,z)=>x.eta-z.eta);
   const cnt=(n,t,pl)=>(n?n:'Aucun')+' '+t+(n>1?'s':'')+(pl||'');
   const m1=['Bonjour','',tr?'Trafic réalisé (2026 vs 2025)':'',tr?'Journée du '+trDay(tr.d)+': '+fN(tr.j)+' Vs '+fN(tr.j0):'',tr?'Mois en cours : '+fN(tr.mE)+' Vs '+fN(tr.mE0):'',tr?'Global : '+fN(tr.gE)+' Vs '+fN(tr.gE0):'',tr?'':null,
     cnt(quai.length,'navire',' à quai'),cnt(rade.length,'navire',' en rade'),'',cnt(prv.length,'navire',(prv.length>1?' prévus':' prévu')+' les prochaines 48h.'),'','Cordialement.'].filter(x=>x!==null&&!(x===''&&false));
@@ -2156,7 +2158,7 @@ function mmBox(){
   return `<section class="m-box"><b class="tr-h">Message du matin (WhatsApp)</b><p class="m-note">À envoyer chaque jour avant 09 h. Généré avec les derniers chiffres de l'application.</p>${o.warn.map(w=>`<p class="m-note m-w">${esc(w)}</p>`).join('')}
     ${ta('mm1',o.t1)}<button type="button" class="mm-b" data-cpm="mm1">Copier le message</button>
     ${ta('mm2',o.t2)}<button type="button" class="mm-b" data-cpm="mm2">Copier la liste des navires</button>
-    <p class="m-note">« En rade » = navire prévu dont l'heure d'arrivée est dépassée et qui n'est pas encore à quai. « Prévus » = arrivées attendues dans les 48 prochaines heures.</p></section>`;
+    <p class="m-note">« En rade » = navires dont le statut dans la situation est « Prévu accoster » ou « Attente extra-portuaire ». « Prévus » = statut « Prévision » avec arrivée attendue dans les 48 prochaines heures.</p></section>`;
 }
 function renderPrev(){
   const app=$('#app'); document.body.classList.add('mobpilot'); $('#termSeg').hidden=true; $('#btnMob').hidden=true;
