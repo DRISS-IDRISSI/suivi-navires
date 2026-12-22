@@ -224,6 +224,10 @@ Nouvel onglet **Direction**, visible par tous les profils (menu ☰ > Direction 
 ## v7.27 — Ligne de diagnostic
 - Au bas de l'écran Direction : version de l'application, dernier rapport horaire en base (date/heure, ancien ou nouveau format, nombre de portiques avec navire) et dernier rapport de shift. Permet de vérifier d'un coup d'œil que la bonne version est chargée et que les rapports entrent.
 
+## v7.95 — Message du matin (WhatsApp)
+
+Page Prévisions & situation (comptes responsables) : message prêt à copier, au format de M. Boulif : trafic réalisé 2026 vs 2025 (journée, mois en cours, global en EVP), nombre de navires à quai / en rade / prévus 48 h, puis la liste des navires en rade et des arrivées prévues avec leur ETA. Un avertissement s'affiche si le trafic d'hier ou la situation du jour ne sont pas encore reçus. « En rade » = navire prévu dont l'ETA est dépassé et qui n'est pas à quai.
+
 ## v7.94 — Bandeau « rapport de shift en retard » : un rapport vide compte comme reçu
 
 Un rapport de fin de shift sans navire en travail (week-end, escale terminée) n'est pas enregistré, mais le serveur (ingest-report v21) le note dans ingest_log avec le statut « empty ». Le bandeau prend alors cette réception en compte : il ne s'affiche que si le mail manque vraiment. Aucun SQL à exécuter.
